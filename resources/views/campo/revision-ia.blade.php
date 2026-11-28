@@ -4,6 +4,7 @@
 <link rel="stylesheet" href="{{ asset('sigmad-campo-assets/vendor/ol.css') }}">
 <link rel="stylesheet" href="{{ asset('sigmad-revision-assets/revision-ia.css') }}?v=093">
 <link rel="stylesheet" href="{{ asset('sigmad-revision-assets/sam-interactive.css') }}?v=010c">
+<link rel="stylesheet" href="{{ asset('sigmad-revision-assets/sectors-manager.css') }}?v=0112">
 @endpush
 @section('content')
 <main id="review-app" class="rv-wrap">
@@ -29,7 +30,7 @@
     <div class="rv-overview-intro"><span class="rv-overview-icon">✦</span><div><b>Laboratorio geoespacial de precisión</b><span>Verifica, corrige y documenta cada copa con su evidencia original.</span></div></div>
     <div class="rv-overview-stat"><strong id="rv-top-total">—</strong><span>Copas revisables</span></div>
     <div class="rv-overview-stat"><strong id="rv-top-manual">—</strong><span>Marcas de campo</span></div>
-    <div class="rv-overview-stat"><strong id="rv-top-validated">—</strong><span>Validadas</span></div>
+    <div class="rv-overview-stat"><strong id="rv-top-validated">—</strong><span>Aceptadas/corregidas</span></div>
   </div>
   <div class="rv-layout">
     <section class="rv-canvas-card" aria-label="Editor cartográfico">
@@ -65,7 +66,7 @@
         <details class="rv-advanced">
           <summary>Herramientas adicionales <span>Dividir, dibujar copas, etiquetas y capas</span></summary>
           <div class="rv-tool-row">
-            <button id="rv-accept" type="button" disabled>✓ Validar copa</button>
+            <button id="rv-accept" type="button" disabled>✓ Aceptar contorno</button>
             <button id="rv-edit" type="button" disabled>✎ Mover vértices</button>
             <button id="rv-split" type="button" disabled>⑂ Dividir</button>
             <button id="rv-add" type="button" disabled>＋ Nueva copa</button>
@@ -95,13 +96,44 @@
       <div class="rv-map-footer">
         <span><i class="rv-dot original"></i> IA original</span>
         <span><i class="rv-dot pending"></i> Pendiente</span>
-        <span><i class="rv-dot accepted"></i> Validada</span>
+        <span><i class="rv-dot accepted"></i> Aceptada</span>
         <span><i class="rv-dot new"></i> Añadida / dividida</span>
         <span><i class="rv-dot rejected"></i> Rechazada</span>
       </div>
     </section>
 
     <aside class="rv-side">
+      {{-- V0.11.2 · Inspección por sector, separada de revisión y aprobación. --}}
+      <section class="rv-panel sv-panel" id="sv-panel" aria-label="Gestor de sectores forestales">
+        <div class="sv-head"><div><h2>Inspección por sectores</h2><p>Cuadrícula UTM de 25 m. Mantiene intactas las máscaras y SAM.</p></div><button type="button" id="sv-reload">Actualizar</button></div>
+        <p id="sv-counter" class="sv-mini">Abre una misión para ver los sectores.</p>
+        <label class="rv-field"><span>Sector de inspección</span><select id="sv-select"><option value="">Selecciona un sector…</option></select></label>
+        <div class="sv-row"><label class="sv-check"><input type="checkbox" id="sv-show-grid" checked> Mostrar cuadrícula sobre el mapa</label></div>
+        <p id="sv-status" class="sv-mini">Elige un sector</p>
+        <div class="sv-actions"><button id="sv-start" type="button" disabled>Iniciar revisión</button><button id="sv-reopen" type="button" disabled>Reabrir</button></div>
+        <details><summary>Declarar sector inspeccionado</summary>
+          <p class="sv-mini">Confirma únicamente el trabajo que realmente realizaste en este sector.</p>
+          <label class="sv-check"><input type="checkbox" id="sv-check-crowns"> Revisé las copas registradas en este sector.</label>
+          <label class="sv-check"><input type="checkbox" id="sv-check-omissions"> Busqué árboles visibles omitidos por la IA.</label>
+          <label class="sv-check"><input type="checkbox" id="sv-check-conflicts"> Inspeccioné solapamientos y contornos dudosos.</label>
+          <label class="sv-check"><input type="checkbox" id="sv-check-uncertainty"> Documenté las incertidumbres y limitaciones.</label>
+          <label class="rv-field"><span>Procedimiento y hallazgos</span><textarea id="sv-note" maxlength="1000" placeholder="Qué revisaste, copas omitidas o casos pendientes…"></textarea></label>
+          <button id="sv-inspect" class="rv-outlined rv-wide" type="button" disabled>Registrar inspección</button>
+        </details>
+        <hr class="sv-separator">
+        <div class="sv-head"><div><h2>Aprobación de copa</h2><p id="sv-selected-id">Selecciona una copa en el mapa</p></div></div>
+        <p class="sv-mini"><span id="sv-approval-state">Sin selección</span> · <span id="sv-approval-total">0</span> aprobaciones vigentes en la revisión.</p>
+        <details><summary>Controles científicos de la copa</summary>
+          <label class="sv-check"><input type="checkbox" id="sv-geometry"> Verifiqué la geometría en el ortomosaico.</label>
+          <label class="sv-check"><input type="checkbox" id="sv-species"> Verifiqué la etiqueta de especie.</label>
+          <label class="sv-check"><input type="checkbox" id="sv-visibility"> Clasifiqué la visibilidad real de la copa.</label>
+          <label class="sv-check"><input type="checkbox" id="sv-boundary"> Revisé incertidumbre y calidad del contorno.</label>
+          <label class="rv-field"><span>Justificación de aprobación / revocación</span><textarea id="sv-approval-note" maxlength="1000" placeholder="Evidencia usada y limitaciones encontradas…"></textarea></label>
+          <div class="sv-actions"><button type="button" id="sv-approve" disabled>Aprobar copa</button><button type="button" id="sv-revoke" disabled>Revocar</button></div>
+        </details>
+        <p id="sv-save-warning" class="sv-warn">Las aprobaciones requieren una revisión guardada.</p>
+        <p id="sv-message" role="status" aria-live="polite">Abre una misión para inspeccionar sectores.</p>
+      </section>
       <section class="rv-panel rv-navigation-panel">
         <div class="rv-panel-title"><h2>Buscar objetivo</h2><span>Localización rápida</span></div>
         <label class="rv-field"><span>Marca manual a inspeccionar</span><select id="rv-jump-man" disabled><option value="">Seleccionar marca MAN…</option></select></label>
@@ -171,7 +203,9 @@
     data_url: @json(route('campo.review.data', ['mission' => '__UUID__'])),
     save_url: @json(route('campo.review.save', ['mission' => '__UUID__'])),
     history_url: @json(route('campo.review.history', ['mission' => '__UUID__'])),
-    revision_url: @json(route('campo.review.revision', ['mission' => '__UUID__', 'version' => '__VERSION__']))
+    revision_url: @json(route('campo.review.revision', ['mission' => '__UUID__', 'version' => '__VERSION__'])),
+    sectors_url: @json(route('campo.review.sectors.index', ['mission' => '__UUID__'])),
+    approvals_url: @json(route('campo.review.approvals.index', ['mission' => '__UUID__']))
   };
 </script>
 <script src="{{ asset('sigmad-campo-assets/vendor/proj4.js') }}" defer></script>
@@ -179,4 +213,5 @@
 <script src="{{ asset('sigmad-revision-assets/mask-engine.js') }}?v=090" defer></script>
 <script src="{{ asset('sigmad-revision-assets/revision-ia.js') }}?v=010c" defer></script>
 <script src="{{ asset('sigmad-revision-assets/sam-interactive.js') }}?v=010c" defer></script>
+<script src="{{ asset('sigmad-revision-assets/sectors-manager.js') }}?v=0112" defer></script>
 @endsection

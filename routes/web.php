@@ -235,6 +235,7 @@ Route::get('/analisis-uav/jobs/{analysisUuid}/v09u/estado',
     require __DIR__ . '/v08s.php';
     require __DIR__ . '/sigmad_review_ia.php';
     require __DIR__.'/sigmad_sam_interactive.php';
+    require __DIR__.'/sigmad_review_sectors.php';
 });
 
 // =====================================================================

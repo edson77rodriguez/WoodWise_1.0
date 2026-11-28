@@ -21,7 +21,7 @@
   const editable = f => !!f && !['rejected','superseded'].includes(f.get('review_status'));
   function targetId() { return selected?.get('annotation_uuid') || null; }
 
-  const labels = {pending:'Pendiente',accepted:'Validada',edited:'Corregida',added:'Nueva',split:'Separación',superseded:'Fusionada reemplazada',rejected:'Descartada'};
+  const labels = {pending:'Pendiente',accepted:'Aceptada',edited:'Corregida',added:'Nueva',split:'Separación',superseded:'Fusionada reemplazada',rejected:'Descartada'};
   const colors = {pending:'#48c2c0',accepted:'#2dd39f',edited:'#6eb6f7',added:'#a592f2',split:'#7d8eff',superseded:'#efb65f',rejected:'#e7727b'};
   const url = (which, uuid = mission?.uuid, version = null) => {
     let tpl = boot[which + '_url'];
@@ -35,6 +35,7 @@
     dirty = value;
     $('rv-dirty').textContent = value ? 'Cambios sin guardar' : 'Todo guardado';
     $('rv-dirty').style.color = value ? '#bd7430' : '';
+    document.dispatchEvent(new CustomEvent('sigmad:dirty-changed'));
   }
   function props(feature) {
     const p = feature.getProperties();
@@ -89,7 +90,7 @@
       const id = String(f.properties?.operational_id || f.id || '');
       return {type:'Feature',geometry:f.geometry,properties:{
         annotation_uuid:'original:' + id, source_operational_id:id,
-        review_status:'pending', species:'PL', visibility:'ND',
+        review_status:'pending', species:'ND', visibility:'ND',
         boundary_confidence:'ND', manual_target_uuid:null, field_tree_id:'', note:'',
         edit_method:'original',brush_strokes:0,brush_added_m2:0,brush_removed_m2:0,
         sam_provenance:null
@@ -136,6 +137,7 @@
       selectedManual = null;
       populateAttributes();
       updateButtons();
+      document.dispatchEvent(new CustomEvent('sigmad:selection-changed'));
     });
     modifier.on('modifystart', backupUndo);
     modifier.on('modifyend', () => {
@@ -151,6 +153,7 @@
     selected = null;
     if (selection) selection.getFeatures().clear();
     populateAttributes();updateButtons();
+    document.dispatchEvent(new CustomEvent('sigmad:selection-changed'));
   }
   function populateAttributes() {
     const p = selected ? props(selected) : null;
@@ -216,7 +219,6 @@
   function editStatus(status) {
     if (!selected || mode!=='select') return;
     backupUndo();selected.set('review_status', status);
-    if (status==='accepted' && selected.get('boundary_confidence')==='ND') selected.set('boundary_confidence','media');
     reviewSource.changed();populateAttributes();flagDirty();updateCounts();
   }
   function applyAttributes() {
@@ -273,7 +275,7 @@
       const p={annotation_uuid:crypto.randomUUID(),
         source_operational_id:kind==='split'?splitSession.source:null,
         review_status:kind==='split'?'split':'added',
-        species:'PL', visibility:'ND', boundary_confidence:'ND',
+        species:'ND', visibility:'ND', boundary_confidence:'ND',
         manual_target_uuid:selectedManual || null,field_tree_id:'',note:''};
       f.setProperties(p);
       if (kind==='split') splitSession.added.push(p.annotation_uuid);
@@ -798,6 +800,7 @@
         $('rv-jump-man').add(new Option(`${p.manual_code} · ${p.reason||'por verificar'}`,p.manual_target_uuid));
       }
       flagDirty(false);
+      document.dispatchEvent(new CustomEvent('sigmad:mission-loaded'));
       await loadHistory();
       if (blockSave) alertMsg('La misión original cambió desde la última revisión. Puedes exportar, pero no guardar hasta reconciliar.',true);
       else alertMsg(`${data.title} · ${data.original.features.length} máscaras IA · ${data.manual_targets?.features.length||0} marcas MAN · ${hdAvailable?'ortomosaico maestro HD':'solo vista preliminar'} · Revisión V${data.revision_no}.`,!hdAvailable);
@@ -855,6 +858,7 @@
       mission.revision_no=result.revision_no;
       $('rv-version').textContent=`Revisión V${result.revision_no}`;
       $('rv-reason').value='';flagDirty(false);undo=[];redo=[];clearMarkedStrokes(true);
+      document.dispatchEvent(new CustomEvent('sigmad:review-saved'));
       alertMsg(`Guardado correcto: V${result.revision_no} · ${result.saved_count} anotaciones, sin alterar IA original ni datos de campo.`);
       await loadHistory();
     }catch(e){alertMsg('No se pudo guardar: '+e.message+' · Exporta GeoJSON antes de recargar.',true);}
@@ -1003,5 +1007,17 @@
     }
   });
 
-  bind();
-})();
+    // V0.11.2: puente de SOLO LECTURA para el módulo independiente de sectores.
+    // Nunca expone acciones que muten máscaras del editor.
+    window.SIGMAD_SECTORS_HOST = Object.freeze({
+      snapshot() {
+        return {map, mission_uuid:mission?.uuid||null,
+          analysis_uuid:mission?.analysis_uuid||null,crs:mission?.crs||null,
+          revision_no:mission?.revision_no||0,source_sha256:mission?.source_sha256||null,
+          selected_id:selected?.get('annotation_uuid')||null, selected_feature:selected,
+          dirty, busy,block_save:blockSave,mode};
+      }
+    });
+
+    bind();
+  })();

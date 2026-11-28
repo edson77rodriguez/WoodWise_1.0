@@ -1,0 +1,21 @@
+/* SIGMAD V0.11.2 · panel aditivo, no altera el pincel ni SAM. */
+.rv-wrap .sv-panel {border:1px solid #cee6dd;background:#fff;}
+.sv-head {display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:10px}
+.sv-head h2 {font-size:16px;margin:0 0 4px;color:#175e4f}
+.sv-head p {margin:0;font-size:11px;color:#71867b;line-height:1.5}
+.sv-head button {padding:8px 10px;white-space:nowrap}
+.sv-row {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:9px 0}
+.sv-row label {font-size:12px;color:#46675a}
+.sv-check {display:flex;align-items:flex-start;gap:8px;font-size:12px;color:#46665a;line-height:1.4;margin:8px 0}
+.sv-check input {width:auto!important;min-width:unset!important;margin-top:3px;accent-color:#16866a}
+.sv-panel .sv-mini {font-size:11px;color:#60796c;line-height:1.5;margin:8px 0}
+.sv-panel .sv-warn {font-size:11px;color:#8b5a19;line-height:1.5;background:#fff8e9;border:1px solid #f0dfb9;padding:9px;border-radius:8px}
+.sv-panel .sv-actions {display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.sv-panel .sv-actions button {flex:1;min-width:115px}
+.sv-panel .sv-small {font-size:11px;color:#698176}
+.sv-panel .sv-separator {border:0;border-top:1px solid #e2efe9;margin:16px 0}
+.sv-panel #sv-message {font-size:11px;color:#1b785b;line-height:1.5;margin:12px 0 0}
+.sv-panel #sv-message[data-error='yes'] {color:#b34237}
+.sv-panel details {border:1px solid #e2eee7;border-radius:10px;padding:9px 10px;margin-top:10px;background:#fbfefc}
+.sv-panel details summary {font-size:12px;color:#176854;font-weight:750;cursor:pointer}
+.sv-panel textarea {min-height:62px;resize:vertical}
