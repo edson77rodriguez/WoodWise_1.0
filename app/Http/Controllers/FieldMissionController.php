@@ -13,6 +13,7 @@ use App\Models\Parcela;
 use Illuminate\Http\Request;
 
 use Illuminate\Support\Facades\DB;
+use App\Support\FieldBrigadeAccess;
 
 use Illuminate\Support\Facades\Storage;
 
@@ -39,6 +40,10 @@ class FieldMissionController extends Controller
         abort_unless($mission->status === 'active', 404);
 
         if ($this->isAdmin($request)) return;
+
+        $assignedMissionId = FieldBrigadeAccess::missionId((int) $request->user()->id);
+        abort_unless($assignedMissionId === null || $assignedMissionId === (int) $mission->id, 403,
+            'Misión no asignada a esta brigada.');
 
         $tecnico = $request->user()->loadMissing('persona.tecnico')->persona?->tecnico;
 
@@ -557,15 +562,23 @@ class FieldMissionController extends Controller
         $this->checkAccess($request, $mission);
 
         // Metadatos manuales de ESTA misión; nunca se mezclan con predicciones IA.
+
         // Las geometrías se conservan en UTM (CRS de la misión).
+
         $manualTargets = \App\Models\FieldMissionManualTarget::query()
+
             ->where('field_mission_id', $mission->id)
+
             ->where('status', 'active')
+
             ->orderBy('id')
+
             ->limit(201)
+
             ->get();
 
         abort_if($manualTargets->count() > 200, 422,
+
             'La misión supera el límite de 200 objetivos manuales.');
 
         return response()->json([
@@ -579,12 +592,19 @@ class FieldMissionController extends Controller
             'crs' => $mission->crs, 'bounds' => $mission->bounds,
 
             'geojson' => $mission->geojson,
+
             'manual_targets' => [
+
                 'type' => 'FeatureCollection',
+
                 'crs' => $mission->crs,
+
                 'features' => $manualTargets->map(
+
                     fn ($target) => $target->toMissionFeature()
+
                 )->values()->all(),
+
             ],
 
             'preview_url' => route('campo.mission.preview', ['mission' => $mission->uuid]),

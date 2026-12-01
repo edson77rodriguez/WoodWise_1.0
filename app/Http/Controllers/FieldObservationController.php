@@ -9,6 +9,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use App\Support\FieldBrigadeAccess;
 use Illuminate\Validation\Rule;
 
 class FieldObservationController extends Controller
@@ -32,6 +33,13 @@ class FieldObservationController extends Controller
         $missions = FieldMission::query()->where('status', 'active');
         if ($rol !== 'Administrador') {
             $missions->whereIn('id_parcela', $parcelas->pluck('id_parcela'));
+            $assignedMissionId = FieldBrigadeAccess::missionId((int) $user->id);
+            if ($assignedMissionId !== null) {
+                $missions->whereKey($assignedMissionId);
+                // Show only the parcel of the assigned mission (if still authorized).
+                $assignedParcel = (clone $missions)->value('id_parcela');
+                $parcelas = $parcelas->filter(fn ($p) => (int) $p->id_parcela === (int) $assignedParcel);
+            }
         }
         $missionList = $missions->latest('id')->limit(80)->get()
             ->map(fn ($m) => [
@@ -111,6 +119,22 @@ class FieldObservationController extends Controller
         }
 
         $payload = $validated['payload'];
+        $assignedMissionId = $rol === 'Administrador' ? null : FieldBrigadeAccess::missionId((int) $user->id);
+        if ($assignedMissionId !== null) {
+            $assigned = FieldMission::query()->whereKey($assignedMissionId)->where('status', 'active')->first();
+            if (!$assigned || (int) $assigned->id_parcela !== (int) $validated['id_parcela']) {
+                return response()->json(['message' => 'Parcela o misión no asignada a esta brigada.'], 403);
+            }
+            if (!empty($payload['mission_uuid']) && $payload['mission_uuid'] !== $assigned->uuid) {
+                return response()->json(['message' => 'Misión no asignada a esta brigada.'], 403);
+            }
+            if ($validated['grupo'] === 'A' && empty($payload['mission_uuid'])) {
+                return response()->json(['message' => 'Grupo A requiere la misión asignada.'], 422);
+            }
+            // B/C/H sin referencia IA pueden guardarse sin GPS ni misión explícita.
+            // No completar ni modificar el payload: se conserva el hash original.
+        }
+
         if (!empty($payload['manual_target_uuid']) && $validated['grupo'] !== 'H') {
             return response()->json(['message'=>'La referencia manual solo puede registrarse en el grupo H.'],422);
         }
