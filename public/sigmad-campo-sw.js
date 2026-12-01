@@ -1,6 +1,5 @@
-/* SIGMAD Campo V0.6.1: cachea SOLO los recursos estáticos del frontend.
-   No elimina IndexedDB; no intercepta rutas de misiones, medidas o teselas privadas. */
-const CACHE = 'sigmad-campo-v0.6.1';
+/* SIGMAD Campo V0.7.0: recursos estáticos, sin borrar IndexedDB ni interceptar datos privados. */
+const CACHE = 'sigmad-campo-v0.7.0';
 const ASSETS = [
   '/sigmad-campo-assets/offline.html',
   '/sigmad-campo-assets/campo.css',
@@ -12,7 +11,8 @@ const ASSETS = [
   '/sigmad-campo-assets/vendor/proj4.js',
 ];
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting()));
+  // Esperar a que las pestañas antiguas se cierren para no mezclar versiones activas.
+  event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS.map(url=>new Request(url,{cache:'reload'})))));
 });
 self.addEventListener('activate', event => {
   event.waitUntil(caches.keys().then(keys=>Promise.all(keys
@@ -27,9 +27,6 @@ self.addEventListener('fetch', event => {
     return;
   }
   if(ASSETS.includes(url.pathname)){
-    // El HTML añade ?v=0610 para actualizar navegadores sin SW.
-    // Buscar por ruta hace que la misma versión precargada sirva también offline.
-    event.respondWith(caches.open(CACHE).then(cache=>cache.match(url.pathname))
-      .then(hit=>hit||fetch(event.request)));
+    event.respondWith(caches.open(CACHE).then(cache=>cache.match(url.pathname)).then(hit=>hit||fetch(event.request)));
   }
 });
