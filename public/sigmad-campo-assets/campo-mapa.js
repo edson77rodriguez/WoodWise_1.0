@@ -290,8 +290,9 @@
     return true;
   }
   function showMission(entry,checkHd=true){
-    destroyMap();activeMission=entry;activeCandidate=null;
-    if($('candidate_id'))$('candidate_id').value='';
+    const same=activeMission?.uuid===entry.uuid,prev=same?activeCandidate:null,manual=same?activeManualTarget:null;
+    destroyMap();activeMission=entry;activeCandidate=prev;activeManualTarget=manual;
+    if($('candidate_id'))$('candidate_id').value=prev||'';
     group=$('grupo')?.value||'A';
     if(!window.ol||!window.proj4){feedback('Faltan las librerías OpenLayers/proj4 locales.',true);return;}
     if(!entry.bounds||!/^EPSG:(326|327)\d{2}$/.test(entry.crs)){feedback('La misión no tiene CRS UTM válido.',true);return;}
@@ -331,7 +332,7 @@
       if(group==='H') {
         const mf=map.forEachFeatureAtPixel(evt.pixel,f=>f.get('manual_target_uuid')?f:null,{hitTolerance:9,layerFilter:l=>l===manualLayer});
         if(!mf)return;
-        const target=String(mf.get('manual_target_uuid'));if(target!==activeManualTarget&&!document.getElementById('campo-root').dispatchEvent(new CustomEvent('sigmad:before-target-change',{cancelable:true})))return;
+        const target=String(mf.get('manual_target_uuid'));if(target!==activeManualTarget&&!document.getElementById('campo-root').dispatchEvent(new CustomEvent('sigmad:before-target-change',{cancelable:true,detail:{previous:activeManualTarget,next:target}})))return;
         activeManualTarget=target;associationChanged();
         setMapVisible();manualSource.changed();
         $('tree-form').scrollIntoView({behavior:'smooth',block:'start'});
@@ -346,9 +347,12 @@
         return;
       }
       const id=String(f.get('operational_id'));
-      if(id===activeCandidate)return;
-      if(!document.getElementById('campo-root').dispatchEvent(new CustomEvent('sigmad:before-target-change',{cancelable:true})))return;
-      activeCandidate=id;$('candidate_id').value=id;$('localizado').value='';associationChanged();
+      const previous=activeCandidate;
+      if(id!==previous&&!document.getElementById('campo-root').dispatchEvent(new CustomEvent('sigmad:before-target-change',{cancelable:true,detail:{previous,next:id}})))return;
+      activeCandidate=id;$('candidate_id').value=id;
+      if(!$('tree_id').value||$('tree_id').value===previous)$('tree_id').value=id;
+      if(id!==previous)$('localizado').value='';
+      associationChanged();
       $('tree-form').scrollIntoView({behavior:'smooth',block:'start'});
       setMapVisible();geoSource.changed();
       feedback(`Copa ${id} elegida. Confirma el individuo físicamente antes de registrar.`);
@@ -494,6 +498,20 @@
       else feedback('Elige una misión. Descarga la misión y el mapa HD antes de salir.');
     }).catch(e=>feedback('No se pudo abrir almacenamiento local: '+e.message,true));
   }
+  function classifyProximity(distance,accuracy){
+    if(!Number.isFinite(distance)||distance<0||!Number.isFinite(accuracy)||accuracy<0)return null;
+    return {distance:Math.round(distance*100)/100,accuracy:Math.round(accuracy*100)/100,state:distance>accuracy+5?'far':accuracy<=3&&distance<=5?'near':'uncertain'};
+  }
+  function proximity(gps){
+    if(group!=='A'||!activeMission||!activeCandidate||!geoSource||gps?.latitud==null||gps?.longitud==null||gps?.gps_precision_m==null)return null;
+    try{
+      const feature=geoSource.getFeatures().find(f=>String(f.get('operational_id'))===activeCandidate),geom=feature?.getGeometry();
+      if(!geom||!['Polygon','MultiPolygon'].includes(geom.getType()))return null;
+      const point=ol.proj.fromLonLat([gps.longitud,gps.latitud],activeMission.crs);
+      const closest=geom.intersectsCoordinate(point)?point:geom.getClosestPoint(point);
+      return classifyProximity(Math.hypot(point[0]-closest[0],point[1]-closest[1]),Number(gps.gps_precision_m));
+    }catch(e){return null;}
+  }
   function association(){return {mission_uuid:activeMission?.uuid||null,
     detection_ref:(group==='A'&&activeCandidate&&activeMission)?`${activeMission.analysis_uuid}:${activeCandidate}`:null,
     manual_target_uuid:(group==='H'&&activeManualTarget&&activeMission)?activeManualTarget:null};}
@@ -512,5 +530,5 @@
     }
     return false;
   }
-  window.SIGMAD_CAMPO_MAP={initialize,association,updateGroup,setRecords,onReset,onEdit};
+  window.SIGMAD_CAMPO_MAP={initialize,association,updateGroup,setRecords,onReset,onEdit,proximity};
 })();

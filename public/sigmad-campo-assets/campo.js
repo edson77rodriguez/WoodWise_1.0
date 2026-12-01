@@ -1,4 +1,4 @@
-/* SIGMAD Campo V0.8.0 FieldGuide + AutoSync + DataGuard: captura dasométrica offline con IndexedDB.
+/* SIGMAD Campo V0.8.1 FieldGuide + AutoSync + DataGuard: captura dasométrica offline con IndexedDB.
    Sin dependencias externas. No interpreta una predicción IA como verdad de campo. */
 (() => {
   'use strict';
@@ -62,7 +62,7 @@
 
   function render() {
     root.innerHTML = `
-      <div class="smallhead"><div><h1>SIGMAD Campo</h1><p class="intro">Inventario digital · Protocolo de validación UAV V0.8A · FieldGuide V0.8.0</p></div><span class="pill" id="connection">Comprobando conexión</span></div>
+      <div class="smallhead"><div><h1>SIGMAD Campo</h1><p class="intro">Inventario digital · Protocolo de validación UAV V0.8A · FieldGuide V0.8.1</p></div><span class="pill" id="connection">Comprobando conexión</span></div>
       <div id="campo-msg" class="message" hidden></div>
       <section class="campo-map-section" aria-label="Mapa de levantamiento forestal">
         <div class="campo-map-top"><div><h2>Mapa de campo</h2><p class="intro">El punto azul muestra el GPS estimado. La selección de copas NO confirma identidad por sí misma.</p></div>${context.is_admin&&context.mission_admin_url?`<a class="campo-map-link" href="${context.mission_admin_url}">Preparar misiones</a>`:''}</div>
@@ -76,15 +76,15 @@
       </section>
       <div class="cards"><div>
       <div class="card"><h2>Registrar árbol</h2><p class="intro">Captura directa sin Excel. Los valores quedan en este teléfono hasta confirmación del servidor.</p>
-        <form id="tree-form">
+        <form id="tree-form"><p class="help">* Obligatorio. Las mediciones faltantes se explican en Observaciones.</p>
           <div class="fieldgrid">
-            <div><label for="grupo">Grupo de muestreo</label><select id="grupo" name="grupo" required><option value="A">A · Verificar candidato IA</option><option value="B">B · Censo independiente</option><option value="H">H · Registrar hallazgo</option><option value="C">C · Volver a medir un árbol</option></select></div>
-            <div><label for="parcela">Parcela</label><select id="parcela" name="parcela" required></select></div>
-            <div><label for="candidate_id">ID del candidato IA</label><input id="candidate_id" name="candidate_id" maxlength="80" placeholder="Ej. A012"></div>
-            <div><label for="tree_id">Tree ID de campo</label><input id="tree_id" name="tree_id" maxlength="80" placeholder="Ej. P01-023"></div>
-            <div><label for="localizado">¿Encontraste físicamente el árbol?</label><select id="localizado" name="localizado"><option value="">Seleccionar…</option><option value="si">Sí, confirmé el árbol</option><option value="dudoso">Identidad dudosa</option><option value="no">No localizado</option></select></div>
-            </div><p id="fg-notfound" class="fg-notice" hidden>Registra el resultado de la búsqueda y su motivo. No se guardarán mediciones ni GPS del fuste de un árbol no localizado.</p><div id="fg-measure"><div class="section"><h2>01 · Identificación forestal</h2><div class="fieldgrid"><div><label for="especie">Especie verificada</label><select id="especie" name="especie"><option value="">Seleccionar…</option><option value="PL">Pinus lawsonii</option><option value="QR">Quercus rugosa</option><option value="O">Otra</option><option value="ND">No determinada</option></select></div>
-            <div><label for="estado">Estado</label><select id="estado" name="estado"><option value="">Seleccionar…</option><option value="vivo">Vivo</option><option value="muerto">Muerto</option><option value="ND">No determinado</option></select></div>
+            <div><label for="grupo">Grupo de muestreo *</label><select id="grupo" name="grupo" required><option value="A">A · Verificar candidato IA</option><option value="B">B · Censo independiente</option><option value="H">H · Registrar hallazgo</option><option value="C">C · Volver a medir un árbol</option></select></div>
+            <div><label for="parcela">Parcela *</label><select id="parcela" name="parcela" required></select></div>
+            <div><label for="candidate_id">ID del candidato IA *</label><input id="candidate_id" name="candidate_id" readonly maxlength="80" placeholder="Ej. A012"></div>
+            <div><label for="tree_id">Tree ID de campo *</label><input id="tree_id" name="tree_id" maxlength="80" placeholder="Ej. P01-023"><p class="help">En A se propone el ID de IA; puedes sustituirlo por el código físico del árbol.</p></div>
+            <div><label for="localizado">¿Encontraste físicamente el árbol? *</label><select id="localizado" name="localizado"><option value="">Seleccionar…</option><option value="si">Sí, confirmé el árbol</option><option value="dudoso">Identidad dudosa</option><option value="no">No localizado</option></select></div>
+            </div><p id="fg-notfound" class="fg-notice" hidden>Registra el resultado de la búsqueda y su motivo. No se guardarán mediciones ni GPS del fuste de un árbol no localizado.</p><div id="fg-measure"><div class="section"><h2>01 · Identificación forestal</h2><div class="fieldgrid"><div><label for="especie">Especie verificada *</label><select id="especie" name="especie"><option value="">Seleccionar…</option><option value="PL">Pinus lawsonii</option><option value="QR">Quercus rugosa</option><option value="O">Otra</option><option value="ND">No determinada</option></select></div>
+            <div><label for="estado">Estado *</label><select id="estado" name="estado"><option value="">Seleccionar…</option><option value="vivo">Vivo</option><option value="muerto">Muerto</option><option value="ND">No determinado</option></select></div>
             </div></div><div class="section"><h2>02 · DAP y altura</h2><div class="fg-guide"><svg viewBox="0 0 120 100" aria-hidden="true"><path d="M55 95V24h10v71" fill="#926b45"/><path d="M60 3 22 50h18L12 70h96L80 50h18Z" fill="#5d9066"/><path d="M10 95H110" stroke="#738177"/><rect x="53" y="78" width="14" height="5" fill="#d9a22b"/><path d="M38 95V80h15" stroke="#176b4d" fill="none"/><text x="34" y="90" text-anchor="end" font-size="10" fill="#183329">1.30 m</text></svg><p>Medir sobre la corteza a 1.30 m. En pendiente, toma como referencia el lado superior. Si hay bifurcación, deformación o inclinación, documenta el procedimiento.</p></div><div class="fieldgrid"><div class="span2"><label for="fg_dap_method">Instrumento para DAP</label><select id="fg_dap_method" name="fg_dap_method"><option value="">Seleccionar…</option><option value="cinta_diametrica">Cinta diamétrica (lee diámetro)</option><option value="forcipula">Forcípula</option><option value="cinta_metrica">Cinta métrica (mide circunferencia)</option><option value="otro">Otro método (describe en observaciones)</option></select></div><div id="fg-circ-wrap" hidden><label for="fg_circ_cm">Circunferencia del tronco (cm)</label><input id="fg_circ_cm" name="fg_circ_cm" type="number" step="0.01" min="0.01" max="3141.59" inputmode="decimal" placeholder="Ej. 89.2"><p class="help">SIGMAD calcula DAP = circunferencia / π.</p></div><div><label for="dap_cm">DAP (cm)</label><input type="number" step="0.01" min="0.01" max="1000" id="dap_cm" name="dap_cm" inputmode="decimal" placeholder="Ej. 28.4"><p class="help">28.4 cm, no 0.284 m.</p></div><div class="span2"><label for="fg_height_method">Método de altura</label><select id="fg_height_method" name="fg_height_method"><option value="">Seleccionar…</option><option value="clinometro">Clinómetro / método trigonométrico</option><option value="hipsometro">Hipsómetro</option><option value="geometrico">Método geométrico</option><option value="visual">Estimación visual</option><option value="otro">Otro (describe en observaciones)</option></select><p class="help">Altura vertical desde la base hasta el ápice, no longitud del tronco inclinado.</p></div>
             <div><label for="altura_m">Altura total (m)</label><input type="number" step="0.01" min="0.01" max="150" id="altura_m" name="altura_m" inputmode="decimal" placeholder="Ej. 17.2"></div>
             <div><label for="conf_altura">Confianza de la medición</label><select id="conf_altura" name="conf_altura"><option value="">Seleccionar…</option><option value="alta">Alta · instrumental, base y ápice claros</option><option value="media">Media · dificultades de observación</option><option value="baja">Baja · estimación visual u obstáculos importantes</option></select></div>
@@ -96,9 +96,9 @@
           </div></div>
           <div class="section"><h2>05 · Georreferenciación del fuste</h2><p class="intro">Ubícate junto al tronco y captura la posición del teléfono. La coordenada del dispositivo no equivale necesariamente a la del fuste.</p>
             <div class="actions"><button class="secondary" type="button" id="capture-gps">◎ Capturar GPS</button><button type="button" class="ghost" id="no-gps">Guardar sin GPS</button></div>
-            <p id="gps-status" class="gps-status">Sin posición registrada. Se conservará la precisión reportada.</p>
+            <p id="gps-status" class="gps-status">Sin posición registrada. Se conservará la precisión reportada.</p><p id="gps-proximity" class="fg-result" aria-live="polite" hidden></p>
           </div>
-          </div><div class="section"><h2>06 · Revisión antes de guardar</h2><div id="fg-missing" class="fg-missing"></div><div id="fg-reason-wrap" hidden><label for="motivo_sin_medicion">Explicación de la incidencia</label><input id="motivo_sin_medicion" name="motivo_sin_medicion" maxlength="300" placeholder="Describe la búsqueda u otra dificultad"></div><label for="observaciones">Observaciones</label><textarea id="observaciones" name="observaciones" maxlength="2300" placeholder="Inclinación, bifurcación, referencias vecinas, método especial…"></textarea><div id="fg-review" class="fg-result" aria-live="polite"></div></div>
+          </div><div class="section"><h2>06 · Observaciones</h2><label for="observaciones" id="fg-obs-label">Observaciones (opcional)</label><textarea id="observaciones" name="observaciones" maxlength="2300" placeholder="Dificultades, datos faltantes, inclinación o referencias del árbol…"></textarea><p class="help" id="fg-obs-help">Si falta DAP, altura o algún radio, explica el motivo aquí.</p><input type="hidden" id="motivo_sin_medicion" name="motivo_sin_medicion"></div>
           <div class="actions"><button type="submit" id="save-record">Guardar en este dispositivo</button><button type="button" id="reset-form" class="ghost">Nuevo registro</button></div>
         </form>
         <div id="draft-banner" class="campo-draft-banner" hidden role="status"><strong>Borrador recuperable</strong><p id="draft-description"></p><div class="actions"><button type="button" id="draft-resume">Continuar borrador</button><button type="button" class="ghost" id="draft-discard">Descartar borrador</button></div></div>
@@ -133,17 +133,26 @@
     $('#tree-form').addEventListener('input',queueDraft);
     $('#tree-form').addEventListener('change',queueDraft);
     root.addEventListener('sigmad:association-change',()=>{updateGuide();queueDraft();});
-    root.addEventListener('sigmad:before-target-change',e=>{if(saving||draftPaused||editId||currentGPS||['tree_id','dap_cm','altura_m','r_n_m','r_s_m','r_e_m','r_o_m','especie','estado','observaciones','localizado'].some(k=>$('#'+k).value!=='')){e.preventDefault();message('Hay datos de otro objetivo en el formulario. Guarda o selecciona Nuevo registro antes de cambiar de árbol.',true);}});
+    root.addEventListener('sigmad:before-target-change',e=>{
+      if(saving||draftPaused||editId){e.preventDefault();message('Termina o recupera el registro actual antes de cambiar de árbol.',true);return;}
+      const previous=e.detail?.previous;
+      // Primera selección: permite vincular incluso si ya capturó GPS o mediciones.
+      if(!previous)return;
+      const fields=[...$('#fg-measure').querySelectorAll('input,select')];
+      const hasData=currentGPS?.latitud!=null||fields.some(k=>k.value!=='')||$('#observaciones').value.trim()||$('#localizado').value!==''||($('#tree_id').value!==''&&$('#tree_id').value!==previous);
+      if(hasData){e.preventDefault();message('Hay mediciones del árbol anterior. Guarda o pulsa Nuevo registro antes de seleccionar otro.',true);}
+    });
     updateGroup(); updateConnection(); updateGPS(); updateGuide();
     mapReady=Promise.resolve(window.SIGMAD_CAMPO_MAP?.initialize(context));
   }
 
   function updateGroup() {
     const group = $('#grupo').value;
+    if(group!=='A'){const candidate=$('#candidate_id').value;if(candidate&&$('#tree_id').value===candidate)$('#tree_id').value='';$('#candidate_id').value='';$('#localizado').value='';}
     $('#candidate_id').closest('div').hidden = group !== 'A';
     $('#localizado').closest('div').hidden = group !== 'A';
     $('#localizado').required = group === 'A';
-    $('#tree_id').required = group !== 'A';
+    $('#tree_id').required = !absent();
     $('#candidate_id').required = group === 'A';
     window.SIGMAD_CAMPO_MAP?.updateGroup(group);
     updateGuide();
@@ -157,7 +166,7 @@
   function updateGPS() {
     const p = $('#gps-status'); if (!p) return;
     if (!currentGPS || currentGPS.gps_metodo === 'sin_gps' || currentGPS.latitud==null || currentGPS.longitud==null) {
-      p.textContent = 'Sin GPS. Si registras mediciones, documenta el motivo.';
+      p.textContent = 'Sin GPS. Puedes guardar el registro.';
     } else {
       p.textContent = `Latitud ${currentGPS.latitud.toFixed(7)} · Longitud ${currentGPS.longitud.toFixed(7)} · Precisión reportada ${Math.round(currentGPS.gps_precision_m)} m · ${new Date(currentGPS.gps_fecha).toLocaleString()}` + (currentGPS.gps_precision_m>10?' · Baja calidad: repite o documenta.':currentGPS.gps_precision_m>3?' · Verifica referencias vecinas.':' · Lectura favorable, no garantiza identidad.');
     }
@@ -183,18 +192,8 @@
     }, {enableHighAccuracy: true, maximumAge: 0, timeout: 20000});
   }
   // FieldGuide: keep the existing API schema, preserve raw methods in an explicit note.
-  const FG_KEYS={dap_cm:'DAP',altura_m:'Altura',r_n_m:'N',r_s_m:'S',r_e_m:'E',r_o_m:'O',dominancia:'Dominancia',solapamiento:'Solapamiento',visibilidad:'Visibilidad',gps:'GPS'};
-  const FG_REASONS={obstaculo:'Obstáculo',instrumento:'Sin instrumento',inseguro:'Inaccesible / inseguro',no_visible:'No visible',sin_senal:'Sin señal / permiso',otro:'Otro (explicar)'};
   const FG_MARK='[SIGMAD-FG-080] ';
   function setupGuide(){
-    const el=$('#fg-missing');
-    for(const [key,label] of Object.entries(FG_KEYS)){
-      const row=document.createElement('div');row.id='fg-miss-'+key;row.hidden=true;
-      const lab=document.createElement('label');lab.htmlFor='fg_reason_'+key;lab.textContent=label+' sin medición: ¿por qué?';
-      const sel=document.createElement('select');sel.id=lab.htmlFor;sel.name=lab.htmlFor;sel.add(new Option('Seleccionar motivo…',''));
-      for(const [code,title] of Object.entries(FG_REASONS))sel.add(new Option(title,code));
-      row.append(lab,sel);el.append(row);
-    }
     $('#fg_dap_method').addEventListener('input',()=>{const next=$('#fg_dap_method').value;if(guidePreviousMethod==='cinta_metrica'&&next!=='cinta_metrica'){$('#dap_cm').value='';$('#fg_circ_cm').value='';}guidePreviousMethod=next;});
     $('#tree-form').addEventListener('input',updateGuide);
     $('#tree-form').addEventListener('change',updateGuide);
@@ -203,7 +202,7 @@
   function crownMetrics(r){if(r.some(x=>x===null||!Number.isFinite(x)||x<0))return null;const ns=r[0]+r[1],eo=r[2]+r[3];return {ns,eo,area:Math.PI*ns*eo/4};}
   function diameterFromCirc(c){return c===null||!Number.isFinite(c)||c<=0?null:Math.round(c/Math.PI*100)/100;}
   function updateGuide(){
-    if(!$('#fg-review'))return;
+    if(!$('#fg-obs-label'))return;
     const no=absent(), method=$('#fg_dap_method').value, circ=method==='cinta_metrica';
     $('#fg-measure').hidden=no;$('#fg-notfound').hidden=!no;
     // Disable hidden controls so browser validity does not obstruct the no-location workflow.
@@ -215,43 +214,49 @@
     $('#fg-crown-result').textContent=m?`N–S ${m.ns.toFixed(2)} m · E–O ${m.eo.toFixed(2)} m · Área elíptica ≈ ${m.area.toFixed(2)} m²`:'Completa los cuatro radios para calcular el área elíptica aproximada.';
     const shape=$('#fg-crown-shape'),axes=$('#fg-crown-axes');
     if(m){const scale=60/Math.max(1,...r);const [n,s,e,o]=r.map(x=>x*scale);shape.setAttribute('d',`M80 ${80-n} Q${80+e} ${80-n} ${80+e} 80 Q${80+e} ${80+s} 80 ${80+s} Q${80-o} ${80+s} ${80-o} 80 Q${80-o} ${80-n} 80 ${80-n}Z`);shape.removeAttribute('stroke-dasharray');axes.setAttribute('d',`M80 ${80-n}V${80+s}M${80-o} 80H${80+e}`);}else{shape.setAttribute('d','M80 18 Q142 18 142 80 Q142 142 80 142 Q18 142 18 80 Q18 18 80 18Z');shape.setAttribute('stroke-dasharray','4 3');axes.setAttribute('d','M80 18V142M18 80H142');}
-    let missing=[],other=false;
-    for(const [key,label] of Object.entries(FG_KEYS)){const isMissing=!no&&(key==='gps'?currentGPS?.latitud==null:$('#'+key).value==='');const sel=$('#fg_reason_'+key);$('#fg-miss-'+key).hidden=!isMissing;sel.disabled=!isMissing;if(isMissing){missing.push(label);other ||=sel.value==='otro';}}
-    const reason=$('#motivo_sin_medicion');$('#fg-reason-wrap').hidden=!(no||other||reason.value.trim());reason.disabled=false;
-    const warnings=guideWarnings({r_n_m:r[0],r_s_m:r[1],r_e_m:r[2],r_o_m:r[3],gps_precision_m:currentGPS?.gps_precision_m});
-    $('#fg-review').textContent=no?'Resultado de búsqueda: falta documentar el motivo si todavía está vacío.':(missing.length?'Sin medición: '+missing.join(', ')+'. Indica los motivos.':'Mediciones y clasificación registradas. Revisa los métodos.')+(warnings.length?' '+warnings.join(' '):'');
+    const needsNote=no||['dap_cm','altura_m','r_n_m','r_s_m','r_e_m','r_o_m'].some(k=>$('#'+k).value==='');
+    $('#tree_id').required=!no;$('#tree_id').labels[0].textContent=no?'Tree ID de campo (opcional)':'Tree ID de campo *';$('#especie').required=!no;$('#estado').required=!no;
+    $('#observaciones').required=needsNote;$('#fg-obs-label').textContent=needsNote?'Observaciones *':'Observaciones (opcional)';
+    $('#fg-obs-help').textContent=no?'Explica brevemente por qué no se localizó.':needsNote?'Explica en una sola nota por qué faltan las mediciones.':'Opcional: dificultades, método especial o referencias.';
+    const warnings=guideWarnings({r_n_m:r[0],r_s_m:r[1],r_e_m:r[2],r_o_m:r[3]});
+    if(warnings.length)$('#fg-crown-result').textContent+=' · '+warnings.join(' ');
+    updateProximity();
   }
+  function updateProximity(){
+    const el=$('#gps-proximity');if(!el)return;
+    el.hidden=$('#grupo').value!=='A'||absent();if(el.hidden)return;
+    const result=window.SIGMAD_CAMPO_MAP?.proximity?.(currentGPS);
+    if(!result){el.dataset.state='neutral';el.textContent='Selecciona una copa y captura el GPS junto al fuste para comparar.';return;}
+    const {distance,accuracy,state}=result;el.dataset.state=state;
+    const d=distance<0.05?'GPS dentro de la copa':`Distancia al borde de copa: ${distance.toFixed(1)} m`;
+    el.textContent=d+` · Precisión reportada ${accuracy.toFixed(1)} m. `+({near:'Ubicación compatible. Confirma físicamente el árbol.',uncertain:'Correspondencia incierta. Repite el GPS o revisa referencias.',far:'Posible árbol equivocado o desplazamiento GPS. Revisa la copa; puedes guardar.'}[state]);
+  }
+
   function guidePayload(p,fd){
     const no=fd.get('grupo')==='A'&&p.localizado==='no';
-    if(no){for(const k of ['especie','estado','dap_cm','altura_m','conf_altura','r_n_m','r_s_m','r_e_m','r_o_m','dominancia','solapamiento','visibilidad','latitud','longitud','gps_precision_m','gps_fecha'])p[k]=null;p.gps_metodo='sin_gps';return p;}
-    const reasons={};for(const k of Object.keys(FG_KEYS)){const missing=k==='gps'?p.latitud==null:p[k]==null;const code=fd.get('fg_reason_'+k);if(missing&&code)reasons[k]=code;}
-    const note=p.observaciones||'', explain=p.motivo_sin_medicion||'';
+    const note=p.observaciones||'';
+    if(no){for(const k of ['especie','estado','dap_cm','altura_m','conf_altura','r_n_m','r_s_m','r_e_m','r_o_m','dominancia','solapamiento','visibilidad','latitud','longitud','gps_precision_m','gps_fecha'])p[k]=null;p.gps_metodo='sin_gps';p.motivo_sin_medicion=note.slice(0,300)||null;return p;}
     const method=fd.get('fg_dap_method')||null;
-    const meta={dap_metodo:p.dap_cm==null?null:method,circ_cm:method==='cinta_metrica'&&p.dap_cm!=null?numberOrNull(fd.get('fg_circ_cm')):null,altura_metodo:p.altura_m==null?null:fd.get('fg_height_method')||null,copa_metodo:[p.r_n_m,p.r_s_m,p.r_e_m,p.r_o_m].some(v=>v!=null)?fd.get('fg_crown_method')||null:null,visibilidad_fuente:'estimacion_campo',motivos:reasons};
+    const proximity=fd.get('grupo')==='A'?window.SIGMAD_CAMPO_MAP?.proximity?.(currentGPS)||null:null;
+    const meta={dap_metodo:p.dap_cm==null?null:method,circ_cm:method==='cinta_metrica'&&p.dap_cm!=null?numberOrNull(fd.get('fg_circ_cm')):null,altura_metodo:p.altura_m==null?null:fd.get('fg_height_method')||null,copa_metodo:[p.r_n_m,p.r_s_m,p.r_e_m,p.r_o_m].some(v=>v!=null)?fd.get('fg_crown_method')||null:null,visibilidad_fuente:'estimacion_campo',motivos:{},gps_copa:proximity};
     p.observaciones=(note?note+'\n':'')+FG_MARK+JSON.stringify(meta);
-    p.motivo_sin_medicion=Object.entries(reasons).map(([k,code])=>FG_KEYS[k]+': '+code).join('; ')+(explain?'; '+explain:'')||null;
-    if(p.motivo_sin_medicion?.startsWith('; '))p.motivo_sin_medicion=p.motivo_sin_medicion.slice(2);
+    const missing=['dap_cm','altura_m','r_n_m','r_s_m','r_e_m','r_o_m'].some(k=>p[k]==null);
+    p.motivo_sin_medicion=missing?(note.slice(0,300)||p.motivo_sin_medicion||null):null;
     return p;
   }
+
   function restoreGuide(p){
-    const note=p.observaciones||'',i=note.lastIndexOf(FG_MARK);if(i<0)return;
-    try{const meta=JSON.parse(note.slice(i+FG_MARK.length));$('#observaciones').value=note.slice(0,i).trimEnd();$('#fg_dap_method').value=meta.dap_metodo||'';$('#fg_circ_cm').value=meta.circ_cm??'';$('#fg_height_method').value=meta.altura_metodo||'';$('#fg_crown_method').value=meta.copa_metodo||'';let reason=p.motivo_sin_medicion||'';const prefix=Object.entries(meta.motivos||{}).map(([k,code])=>FG_KEYS[k]+': '+code).join('; ');if(prefix&&reason.startsWith(prefix))reason=reason.slice(prefix.length).replace(/^; /,'');$('#motivo_sin_medicion').value=reason;for(const [k,code] of Object.entries(meta.motivos||{})){const el=$('#fg_reason_'+k);if(el)el.value=code;}}catch(e){/* keep legacy note intact */}
+    const note=p.observaciones||'',i=note.lastIndexOf(FG_MARK);
+    if(i>=0){try{const meta=JSON.parse(note.slice(i+FG_MARK.length));$('#observaciones').value=note.slice(0,i).trimEnd();$('#fg_dap_method').value=meta.dap_metodo||'';$('#fg_circ_cm').value=meta.circ_cm??'';$('#fg_height_method').value=meta.altura_metodo||'';$('#fg_crown_method').value=meta.copa_metodo||'';}catch(e){/* preserve original note */}}
+    const reason=p.motivo_sin_medicion||'';if(reason&&!$('#observaciones').value.includes(reason))$('#observaciones').value=[$('#observaciones').value,reason].filter(Boolean).join('\n');
   }
   function guideWarnings(p){const warnings=[],r=[p.r_n_m,p.r_s_m,p.r_e_m,p.r_o_m];if(r.some(v=>v!=null&&v>=10))warnings.push('Radio ≥ 10 m: confirma que es un radio horizontal, no diámetro.');if(r.every(v=>v!=null&&v===r[0]))warnings.push('Cuatro radios iguales: confirma que fueron medidos individualmente.');if(p.gps_precision_m>10)warnings.push('GPS de baja calidad: no confirma correspondencia por sí solo.');return warnings;}
   function guideError(p,g){
-    const no=g==='A'&&p.localizado==='no';const text=$('#motivo_sin_medicion').value.trim();
-    const generic=/^(todo correcto|medido con [eé]xito|medici[oó]n con [eé]xito|ok|correcto)[.! ]*$/i;
-    if(no){if(!text||generic.test(text))return 'Describe por qué no se localizó el candidato.';return null;}
-    if(!p.tree_id)return 'Asigna un Tree ID al árbol medido.';
-    if(p.dap_cm!=null&&!$('#fg_dap_method').value)return 'Selecciona el instrumento del DAP.';
-    if(p.altura_m!=null&&(!$('#fg_height_method').value||!p.conf_altura))return 'Selecciona método y confianza de altura.';
-    if($('#fg_height_method').value==='visual'&&p.altura_m!=null&&p.conf_altura!=='baja')return 'Una altura estimada visualmente requiere confianza baja en este protocolo piloto.';
-    if([p.r_n_m,p.r_s_m,p.r_e_m,p.r_o_m].some(v=>v!=null)&&!$('#fg_crown_method').value)return 'Selecciona cómo mediste la copa.';
-    for(const [key,label] of Object.entries(FG_KEYS)){if(key==='gps'?p.latitud==null:p[key]==null){const code=$('#fg_reason_'+key).value;if(!code)return 'Selecciona el motivo de ausencia de '+label+'.';if(code==='otro'&&(!text||generic.test(text)))return 'Explica el motivo «Otro» para '+label+'.';}}
-    if(text&&generic.test(text))return 'El motivo sin medición debe describir una dificultad real, no confirmar el éxito.';
-    if(text&&Object.keys(FG_KEYS).every(k=>k==='gps'?p.latitud!=null:p[k]!=null))return 'Todas las variables están registradas. Traslada cualquier incidencia a Observaciones y deja vacía la explicación de ausencia.';
-    if(['fg_dap_method','fg_height_method','fg_crown_method'].some(k=>$('#'+k).value==='otro')&&!$('#observaciones').value.trim())return 'Describe el método alternativo en observaciones.';
-    if(p.motivo_sin_medicion?.length>300)return 'Reduce la explicación de incidencias: máximo 300 caracteres incluyendo los motivos.';
+    const no=g==='A'&&p.localizado==='no';
+    const note=$('#observaciones').value.trim();
+    const missing=['dap_cm','altura_m','r_n_m','r_s_m','r_e_m','r_o_m'].some(k=>p[k]==null);
+    if((no||missing)&&(!note||/^(todo correcto|medido con [eé]xito|medici[oó]n con [eé]xito|ok|correcto)[.! ]*$/i.test(note)))return 'Escribe una breve observación que explique la ausencia de mediciones o el resultado de búsqueda.';
+    if(!no&&!p.tree_id)return 'Asigna un Tree ID al árbol medido.';
     if(p.observaciones?.length>3000)return 'Reduce las observaciones: máximo 3000 caracteres incluyendo metadatos.';
     return null;
   }
@@ -292,9 +297,8 @@
     const payload = readPayload();
     const problem=guideError(payload,group);if(problem)return message(problem,true);
     if(absent()&&([...$('#fg-measure').querySelectorAll('input,select')].some(el=>el.value!=='')||currentGPS?.latitud!=null)&&!confirm('No localizado: se guardará únicamente el resultado de búsqueda, sin mediciones ni GPS del fuste. ¿Continuar?'))return;
-    const warnings=guideWarnings(payload);if(warnings.length&&!confirm(warnings.join('\n')+'\n¿Confirmas que revisaste estas mediciones?'))return;
     $('#tree-form').inert=true;
-    if (group === 'A' && Array.isArray(context.missions) && context.missions.length) {
+    if (group === 'A') {
       const link = window.SIGMAD_CAMPO_MAP?.association();
       if (!link?.mission_uuid || !link?.detection_ref) {
         return message('Grupo A: descarga una misión y selecciona una copa directamente en el mapa.', true);
@@ -304,21 +308,6 @@
     if (group !== 'A' && !payload.tree_id) return message('Grupo B/C/H requiere Tree ID.', true);
     if (group === 'A' && !payload.localizado) return message('Indica si localizaste al candidato.', true);
     if (!(group === 'A' && payload.localizado === 'no') && (!payload.especie || !payload.estado)) return message('Selecciona especie y estado, o registra que no se pudieron determinar.', true);
-    if (group === 'B' && payload.especie !== 'PL') {
-      if (!confirm('El censo principal B es de Pinus lawsonii. ¿Registrar este individuo igualmente como observación acompañante?')) return;
-    }
-    if (payload.dap_cm != null && (payload.dap_cm > 150 || payload.dap_cm < 7.5)) {
-      if (!confirm('DAP fuera del rango operativo habitual: confirma el valor antes de guardarlo.')) return;
-    }
-    if (payload.altura_m != null && payload.altura_m > 50) {
-      if (!confirm('Altura inusual: ¿confirmas el valor medido?')) return;
-    }
-    if (!payload.dap_cm || !payload.altura_m || [payload.r_n_m,payload.r_s_m,payload.r_e_m,payload.r_o_m].some(v=>v===null)) {
-      if (!payload.motivo_sin_medicion && !(group === 'A' && payload.localizado === 'no')) {
-        return message('Indica el motivo de los valores no medidos; nunca los sustituyas por cero.', true);
-      }
-    }
-
     // Control local de duplicados. NO compara registros de otros dispositivos.
     const existing=(await myRecords()).find(r=>r.uuid!==editId && r.id_parcela===parcela && r.grupo===group &&
       ((group==='A' && r.payload?.mission_uuid===payload.mission_uuid &&
@@ -351,7 +340,7 @@
     $('#tree-form').reset();
     $('#parcela').value = parcelaActual;$('#grupo').value=grupoActual;
     editId = null; currentGPS = null;gpsToken++;gpsInFlight=false;$('#capture-gps').disabled=false;
-    updateGroup(); updateGPS(); window.SIGMAD_CAMPO_MAP?.onReset(); $('#save-record').textContent = 'Guardar en este dispositivo';
+    updateGroup(); updateGPS(); window.SIGMAD_CAMPO_MAP?.onReset(); updateProximity(); $('#save-record').textContent = 'Guardar en este dispositivo';
     if (clearMessage) $('#campo-msg').hidden = true;
   }
   async function refreshRecords() {
@@ -404,7 +393,8 @@
     Object.entries(raw||rec.payload).forEach(([key,value])=>{
       const el=$('#'+CSS.escape(key));if(el && el.matches('input,select,textarea'))el.value=value==null?'':String(value);
     });
-    if(!raw)restoreGuide(rec.payload);
+    if(!raw)restoreGuide(rec.payload);else{const legacy=raw.motivo_sin_medicion||rec.payload.motivo_sin_medicion||'';if(legacy&&!$('#observaciones').value.includes(legacy))$('#observaciones').value=[$('#observaciones').value,legacy].filter(Boolean).join('\n');}
+    if(rec.grupo==='A'&&!$('#tree_id').value&&$('#candidate_id').value)$('#tree_id').value=$('#candidate_id').value;
     const {latitud,longitud,gps_precision_m,gps_fecha,gps_metodo}=rec.payload;
     currentGPS=raw&&rec.rawGPS?rec.rawGPS:latitud!=null&&longitud!=null?{latitud,longitud,gps_precision_m,gps_fecha,gps_metodo}:null;
     updateGPS();$('#save-record').textContent=editId?'Actualizar registro pendiente':'Guardar en este dispositivo';
