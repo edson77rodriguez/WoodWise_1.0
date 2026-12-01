@@ -1,4 +1,4 @@
-/* SIGMAD Campo V0.6.1: mapa de misión + GPS + teselas HD privadas offline.
+/* SIGMAD Campo V0.7.0: mapa de misión + GPS + teselas HD privadas offline.
    No altera la base de datos de observaciones ni asigna automáticamente TP/FP/FN. */
 (() => {
   'use strict';
@@ -13,6 +13,7 @@
   let records=[], group='A', gpsWatch=null, gpsFollow=true, currentPosition=null;
   let hdCheckToken=0, selectionToken=0, hdDownloading=false;
   const $ = id => document.getElementById(id);
+  const associationChanged=()=>$('campo-root')?.dispatchEvent(new Event('sigmad:association-change'));
   function feedback(msg, warn=false) {const el=$('map-feedback');if(el){el.textContent=msg;el.dataset.warn=warn?'yes':'no';}}
   function hdFeedback(msg, warn=false) {const el=$('map-hd-status');if(el){el.textContent=msg;el.dataset.warn=warn?'yes':'no';}}
   function previewFeedback(msg, warn=false) {const el=$('map-preview-status');if(el){el.textContent=msg;el.dataset.warn=warn?'yes':'no';}}
@@ -330,7 +331,8 @@
       if(group==='H') {
         const mf=map.forEachFeatureAtPixel(evt.pixel,f=>f.get('manual_target_uuid')?f:null,{hitTolerance:9,layerFilter:l=>l===manualLayer});
         if(!mf)return;
-        activeManualTarget=String(mf.get('manual_target_uuid'));
+        const target=String(mf.get('manual_target_uuid'));if(target!==activeManualTarget&&!document.getElementById('campo-root').dispatchEvent(new CustomEvent('sigmad:before-target-change',{cancelable:true})))return;
+        activeManualTarget=target;associationChanged();
         setMapVisible();manualSource.changed();
         $('tree-form').scrollIntoView({behavior:'smooth',block:'start'});
         feedback(`${mf.get('manual_code')||'MAN'} seleccionado como objetivo manual. Verifica el árbol y registra un Tree ID propio de campo.`);
@@ -344,7 +346,9 @@
         return;
       }
       const id=String(f.get('operational_id'));
-      activeCandidate=id;$('candidate_id').value=id;$('localizado').value='si';
+      if(id===activeCandidate)return;
+      if(!document.getElementById('campo-root').dispatchEvent(new CustomEvent('sigmad:before-target-change',{cancelable:true})))return;
+      activeCandidate=id;$('candidate_id').value=id;$('localizado').value='';associationChanged();
       $('tree-form').scrollIntoView({behavior:'smooth',block:'start'});
       setMapVisible();geoSource.changed();
       feedback(`Copa ${id} elegida. Confirma el individuo físicamente antes de registrar.`);
@@ -470,17 +474,17 @@
   }
   function initialize(context){
     ctx=context;if(!$('campo-map'))return;
-    openDb().then(async db=>{
+    return openDb().then(async db=>{
       mapDb=db;updateOptions();
       $('parcela')?.addEventListener('change',()=>{updateOptions();selectMission('');});
-      $('campo-mission')?.addEventListener('change',e=>selectMission(e.target.value));
+      $('campo-mission')?.addEventListener('change',async e=>{await selectMission(e.target.value);associationChanged();});
       $('map-download')?.addEventListener('click',downloadMission);
       $('map-download-hd')?.addEventListener('click',downloadHD);
       $('map-follow')?.addEventListener('click',()=>{
         gpsFollow=true;if(currentPosition)accuracyGPS(currentPosition);else feedback('Todavía no hay posición GPS.');
       });
       $('map-manual')?.addEventListener('click',()=>{
-        $('grupo').value='H';$('grupo').dispatchEvent(new Event('change'));
+        $('grupo').value='H';$('grupo').dispatchEvent(new Event('change'));associationChanged();
         $('tree-form').scrollIntoView({behavior:'smooth',block:'start'});
         feedback('Hallazgo H: árbol sin propuesta IA. No es parte automática del censo B.');
       });
@@ -497,14 +501,16 @@
   function setRecords(all){records=all||[];if(geoSource)geoSource.changed();}
   function onReset(){activeCandidate=null;activeManualTarget=null;setMapVisible();if(geoSource)geoSource.changed();}
   async function onEdit(rec){
-    const uuid=rec.payload?.mission_uuid;if(!uuid)return;
-    const select=$('campo-mission');if(select&&[...select.options].some(o=>o.value===uuid)){
+    const uuid=rec.payload?.mission_uuid;if(!uuid){const selector=$('campo-mission');if(selector)selector.value='';await selectMission('');return true;}
+    updateOptions();const select=$('campo-mission');if(select&&[...select.options].some(o=>o.value===uuid)){
       select.value=uuid;await selectMission(uuid);
+      if(activeMission?.uuid!==uuid)return false;
       activeCandidate=rec.grupo==='A'?(rec.payload?.candidate_id||null):null;
       activeManualTarget=rec.grupo==='H'?(rec.payload?.manual_target_uuid||null):null;
       if($('candidate_id')&&activeCandidate)$('candidate_id').value=activeCandidate;
-      setMapVisible();if(geoSource)geoSource.changed();
+      setMapVisible();if(geoSource)geoSource.changed();return true;
     }
+    return false;
   }
   window.SIGMAD_CAMPO_MAP={initialize,association,updateGroup,setRecords,onReset,onEdit};
 })();
