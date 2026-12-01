@@ -1,5 +1,5 @@
-/* SIGMAD Campo V0.7.0: recursos estáticos, sin borrar IndexedDB ni interceptar datos privados. */
-const CACHE = 'sigmad-campo-v0.7.0';
+/* SIGMAD Campo V0.7.1: recursos estáticos, sin borrar IndexedDB ni interceptar datos privados. */
+const CACHE = 'sigmad-campo-v0.7.1';
 const ASSETS = [
   '/sigmad-campo-assets/offline.html',
   '/sigmad-campo-assets/campo.css',
