@@ -461,3 +461,79 @@
   .rv-map{height:70vh;min-height:520px}
   .rv-tools-summary>span,.rv-sam-fold>summary>span,.rv-side-fold>summary>span{display:none}
 }
+
+/* =============================================================
+   SIGMAD V0.11.4 · Workspace: fullscreen, menú contextual, etiquetas
+   No modifica estilos originales de OpenLayers ni el motor de máscaras.
+   ============================================================= */
+.rv-map-shell [hidden], .rv-canvas-card [hidden] { display:none!important; }
+.rv-wrap .rv-quick-dock { width:min(450px,calc(100% - 180px)); }
+.rv-quick-bottom { row-gap:7px; }
+.rv-quick-bottom .rv-quick-save { margin-left:auto; }
+.rv-quick-bottom #rv-quick-labels,
+.rv-quick-bottom #rv-quick-sam-new {background:#eef7fc;border-color:#c8dfec;color:#1b5d74;}
+.rv-map-shell .rv-context-menu {
+  position:absolute;z-index:38;min-width:220px;max-width:290px;max-height:calc(100% - 18px);
+  overflow-y:auto;padding:7px;border-radius:13px;
+  background:rgba(255,255,255,.98);box-shadow:0 16px 45px rgba(2,27,19,.34);
+  border:1px solid #c9ded3;display:flex;flex-direction:column;gap:2px;
+}
+.rv-context-menu>strong {font-size:11px;color:#4a6b5a;padding:8px 9px 7px;border-bottom:1px solid #e6eee9;margin-bottom:3px;}
+.rv-wrap .rv-context-menu>button {text-align:left;min-height:34px;padding:8px 10px;border:none;background:transparent;font-size:12px;}
+.rv-wrap .rv-context-menu>button:hover {background:#e6f5ed;}
+.rv-map-shell .rv-map-labels {
+  position:absolute;z-index:35;top:14px;right:78px;width:min(345px,calc(100% - 24px));
+  max-height:calc(100% - 28px);overflow-y:auto;display:flex;flex-direction:column;gap:9px;
+  border:1px solid #cbded4;border-radius:14px;padding:13px 14px;
+  background:rgba(255,255,255,.99);box-shadow:0 14px 37px rgba(3,35,25,.24);
+}
+.rv-map-labels-head{display:flex;align-items:center;justify-content:space-between;gap:7px;}
+.rv-map-labels-head strong{color:#155740;font-size:14px;}
+.rv-wrap .rv-map-labels-head button{min-height:29px;min-width:29px;padding:2px 7px;}
+.rv-map-labels label{display:flex;flex-direction:column;gap:5px;color:#42695b;font-size:11px;font-weight:750;}
+.rv-map-labels input,.rv-map-labels textarea,.rv-map-labels select{width:100%;min-width:0;border:1px solid #d5e5dc;border-radius:8px;padding:9px;font-size:12px;background:#fff;color:#214637;}
+.rv-map-labels-two{display:grid;grid-template-columns:1fr 1fr;gap:7px;}
+.rv-map-labels .rv-mini-muted{font-size:10.5px;color:#6a8072;line-height:1.5;margin:0;overflow-wrap:anywhere;}
+.rv-wrap .rv-map-labels .rv-map-label-apply{background:#0d7658;color:#fff;border-color:#0d7658;}
+.rv-wrap .rv-toggle-rejected {position:absolute;bottom:56px;right:12px;z-index:9;
+ padding:7px 9px;min-height:32px;color:#f6fffa;background:rgba(17,49,37,.86);
+ border:1px solid rgba(255,255,255,.35);font-size:10px;}
+.rv-wrap .rv-toggle-rejected[aria-pressed=false]{background:#81512c;}
+.rv-wrap #rv-fullscreen-toggle{background:#145f50;border-color:#3b9980;}
+.rv-canvas-card:fullscreen,.rv-canvas-card.rv-theater{
+  position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;
+  max-width:none!important;max-height:none!important;min-height:0!important;margin:0!important;
+  padding:0!important;border:0!important;border-radius:0!important;z-index:100000!important;
+  background:#0c201a!important;display:flex;flex-direction:column;overflow:hidden!important;
+}
+.rv-canvas-card:fullscreen .rv-workspace-head,
+.rv-canvas-card.rv-theater .rv-workspace-head{padding:9px 18px;min-height:56px;flex:none;}
+.rv-canvas-card:fullscreen .rv-tools-fold,
+.rv-canvas-card.rv-theater .rv-tools-fold{display:none!important;}
+.rv-canvas-card:fullscreen>.rv-map-shell,
+.rv-canvas-card.rv-theater>.rv-map-shell{flex:1;height:auto!important;min-height:0!important;overflow:hidden;}
+.rv-canvas-card:fullscreen .rv-map,
+.rv-canvas-card.rv-theater .rv-map{height:100%!important;min-height:0!important;}
+.rv-canvas-card:fullscreen .rv-map-footer,
+.rv-canvas-card.rv-theater .rv-map-footer{padding:7px 12px;flex:none;}
+.rv-canvas-card:fullscreen>.rv-sam-fold,
+.rv-canvas-card.rv-theater>.rv-sam-fold{
+  position:absolute!important;top:auto;bottom:43px;right:14px;z-index:25;width:min(380px,calc(100vw - 22px));
+  max-height:calc(100dvh - 330px);overflow:auto;background:rgba(250,255,252,.99);
+  border-radius:12px;border:1px solid #c7e1d6;box-shadow:0 13px 44px rgba(0,0,0,.25);
+}
+.rv-canvas-card:fullscreen>.rv-sam-fold:not([open]),
+.rv-canvas-card.rv-theater>.rv-sam-fold:not([open]) {width:auto;max-width:210px;}
+.rv-canvas-card:fullscreen>.rv-sam-fold>summary,
+.rv-canvas-card.rv-theater>.rv-sam-fold>summary{padding:10px 12px;}
+.rv-canvas-card:fullscreen .rv-quick-dock,
+.rv-canvas-card.rv-theater .rv-quick-dock{width:min(450px,calc(100% - 210px));}
+.rv-canvas-card:fullscreen .rv-map-labels,
+.rv-canvas-card.rv-theater .rv-map-labels {top:75px;right:80px;}
+@media(max-width:830px){
+ .rv-map-shell .rv-map-labels{top:135px;right:10px;max-height:calc(100% - 155px);}
+ .rv-wrap .rv-quick-dock{width:calc(100% - 22px);}
+ .rv-map-shell .rv-toggle-rejected{right:8px;bottom:100px;}
+ .rv-canvas-card:fullscreen .rv-quick-dock,.rv-canvas-card.rv-theater .rv-quick-dock{width:min(440px,calc(100% - 22px));}
+ .rv-canvas-card:fullscreen>.rv-sam-fold,.rv-canvas-card.rv-theater>.rv-sam-fold{top:auto;bottom:43px;right:10px;max-height:65dvh;}
+}

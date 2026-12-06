@@ -2,7 +2,7 @@
 @section('title', 'SIGMAD · Smart Annotation Studio')
 @push('styles')
 <link rel="stylesheet" href="{{ asset('sigmad-campo-assets/vendor/ol.css') }}">
-<link rel="stylesheet" href="{{ asset('sigmad-revision-assets/revision-ia.css') }}?v=0113r">
+<link rel="stylesheet" href="{{ asset('sigmad-revision-assets/revision-ia.css') }}?v=0114">
 <link rel="stylesheet" href="{{ asset('sigmad-revision-assets/sam-interactive.css') }}?v=010c">
 <link rel="stylesheet" href="{{ asset('sigmad-revision-assets/sectors-manager.css') }}?v=0112">
 @endpush
@@ -14,7 +14,7 @@
       <h1>Editor de copas forestales</h1>
       <p class="rv-muted">Selecciona una copa, corrige su contorno y guarda la revisión</p>
     </div>
-    <div class="rv-header-right"><span class="rv-pill">SIGMAD V0.11.3 · Editor HD</span><a href="{{ url('/campo') }}" class="rv-link">Volver a Campo</a></div>
+    <div class="rv-header-right"><span class="rv-pill">SIGMAD V0.11.4 · Forest Annotation Workspace</span><a href="{{ url('/campo') }}" class="rv-link">Volver a Campo</a></div>
   </div>
 
   <div class="rv-topbar">
@@ -33,13 +33,13 @@
     <div class="rv-overview-stat"><strong id="rv-top-validated">—</strong><span>Aceptadas/corregidas</span></div>
   </div>
   <div class="rv-layout">
-    <section class="rv-canvas-card" aria-label="Editor cartográfico">
+    <section class="rv-canvas-card" id="rv-canvas-card" aria-label="Editor cartográfico">
       <div class="rv-workspace-head">
         <div><span class="rv-section-eyebrow">MAPA INTERACTIVO</span><h2>Ortomosaico maestro HD</h2></div>
         <div class="rv-map-status" id="rv-map-quality" data-quality="waiting">● Selecciona un conjunto</div>
       </div>
       <details class="rv-tools rv-simple-tools rv-tools-fold" id="rv-tools-fold">
-        <summary class="rv-tools-summary">Herramientas y opciones avanzadas <span>Pincel completo, contornos, dibujo y capas</span></summary>
+        <summary class="rv-tools-summary">Herramientas y opciones avanzadas <span>Pincel, contornos, dibujo y capas</span></summary>
         <div class="rv-workflow-step">
           <span class="rv-step-number">1</span>
           <div class="rv-step-description"><strong>Elige una copa</strong><small>Haz clic dentro de un contorno turquesa. Después selecciona cómo quieres corregirlo.</small></div>
@@ -86,7 +86,7 @@
         <summary>✦ SAM 2.1 · Asistente inteligente <span>Mostrar controles de Colab</span></summary>
         <div id="rv-sam-mount"></div>
       </details>
-      <div class="rv-map-shell">
+      <div class="rv-map-shell" id="rv-map-shell">
         <div id="rv-map" class="rv-map" aria-label="Ortomosaico maestro, predicciones y copas corregidas"></div>
         <canvas id="rv-brush-overlay" class="rv-brush-overlay" aria-label="Pincel geoespacial para modificar la copa seleccionada"></canvas>
         <nav id="rv-quick-dock" class="rv-quick-dock" aria-label="Herramientas rápidas de copas">
@@ -101,7 +101,9 @@
           </div>
           <div class="rv-quick-bottom">
             <label class="rv-quick-size" for="rv-quick-brush-size">Pincel <input id="rv-quick-brush-size" type="range" min="3" max="45" step="1" value="12" disabled><output id="rv-quick-size-output">12 px</output></label>
-            <button id="rv-quick-sam" type="button" title="Abrir SAM 2.1">✦ SAM</button>
+            <button id="rv-quick-sam" type="button" title="Refinar copa seleccionada con SAM">✦ SAM</button>
+            <button id="rv-quick-sam-new" type="button" title="Crear una máscara para un árbol omitido con SAM" disabled>✦ Nueva IA</button>
+            <button id="rv-quick-labels" type="button" title="Editar atributos de la copa seleccionada" disabled>✎ Etiquetas</button>
             <button id="rv-quick-sectors" type="button" title="Mostrar inspección por sectores">▦ Sectores</button>
             <button id="rv-quick-save" type="button" class="rv-quick-save" disabled>Guardar avance</button>
           </div>
@@ -109,12 +111,39 @@
           <p class="rv-quick-help">Rueda: zoom · Espacio + arrastrar: mover · Botón central: mover</p>
         </nav>
         <div class="rv-floating-tools" aria-label="Navegación del mapa">
+          <button id="rv-fullscreen-toggle" type="button" title="Ampliar el editor a pantalla completa (F)" aria-pressed="false">⛶ <span>Pantalla completa</span></button>
           <button id="rv-fit-all" type="button" title="Ver área completa" disabled>⛶ <span>Área completa</span></button>
           <button id="rv-focus" type="button" title="Enfocar la copa seleccionada" disabled>◎ <span>Enfocar copa</span></button>
           <button id="rv-zoom-in" type="button" title="Acercar" disabled>＋ <span>Acercar</span></button>
           <button id="rv-zoom-out" type="button" title="Alejar" disabled>− <span>Alejar</span></button>
           <button id="rv-zoom-detail" type="button" title="Ampliar hasta inspeccionar píxeles nativos" disabled>⌕ <span>Zoom de detalle</span></button>
         </div>
+        <div id="rv-context-menu" class="rv-context-menu" role="menu" aria-label="Acciones de anotación" hidden>
+          <strong id="rv-context-title">Acciones del mapa</strong>
+          <button type="button" data-action="labels" role="menuitem">✎ Editar etiquetas</button>
+          <button type="button" data-action="brush" role="menuitem">＋ Corregir con pincel</button>
+          <button type="button" data-action="refine" role="menuitem">✦ Refinar con SAM</button>
+          <button type="button" data-action="reject" role="menuitem">✕ Descartar predicción</button>
+          <button type="button" data-action="restore" role="menuitem">↺ Restaurar máscara</button>
+          <button type="button" data-action="remove" role="menuitem">🗑 Eliminar máscara nueva sin guardar</button>
+          <button type="button" data-action="new-sam" role="menuitem">✦ Nueva copa con SAM</button>
+          <button type="button" data-action="manual" role="menuitem">＋ Dibujar copa manualmente</button>
+          <button type="button" data-action="show-rejected" role="menuitem">◉ Mostrar / ocultar descartadas</button>
+        </div>
+        <section id="rv-map-labels" class="rv-map-labels" aria-label="Etiquetas de copa" hidden>
+          <div class="rv-map-labels-head"><strong>Etiquetar copa</strong><button type="button" id="rv-map-labels-close" title="Cerrar etiquetas" aria-label="Cerrar etiquetas">✕</button></div>
+          <p id="rv-map-labels-id" class="rv-mini-muted">Sin selección</p>
+          <div class="rv-map-labels-two">
+            <label>Especie <select id="rv-map-label-species"><option value="ND">No determinada</option><option value="PL">Pinus lawsonii</option><option value="QR">Quercus rugosa</option><option value="O">Otra</option></select></label>
+            <label>Visibilidad <select id="rv-map-label-visibility"><option value="ND">Sin evaluar</option><option value="F">Fácil</option><option value="M">Moderada</option><option value="D">Difícil</option><option value="MD">Muy difícil / suprimido</option></select></label>
+          </div>
+          <label>Confianza del contorno <select id="rv-map-label-confidence"><option value="ND">Sin evaluar</option><option value="alta">Alta</option><option value="media">Media</option><option value="baja">Baja</option></select></label>
+          <label>Tree ID de campo <input id="rv-map-label-tree" maxlength="80" placeholder="Ej. P04-025-A"></label>
+          <label>Observaciones / incertidumbre <textarea id="rv-map-label-note" maxlength="1000" rows="3" placeholder="Justificación y dudas de delimitación…"></textarea></label>
+          <button type="button" id="rv-map-label-apply" class="rv-map-label-apply">Aplicar etiquetas a borrador</button>
+          <p class="rv-mini-muted">Después pulsa «Guardar avance». Etiquetar no aprueba la copa.</p>
+        </section>
+        <button type="button" id="rv-toggle-rejected" class="rv-toggle-rejected" title="Mostrar u ocultar predicciones descartadas" aria-pressed="true">Descartadas visibles</button>
         <div class="rv-map-corner"><span id="rv-zoom-warning" class="rv-zoom-warning" hidden>Ampliación digital · no añade detalle</span><span id="rv-map-scale">Escala: —</span><span id="rv-map-position">UTM: —</span></div>
       </div>
       <div class="rv-map-footer">
@@ -239,7 +268,7 @@
 <script src="{{ asset('sigmad-campo-assets/vendor/proj4.js') }}" defer></script>
 <script src="{{ asset('sigmad-campo-assets/vendor/ol.js') }}" defer></script>
 <script src="{{ asset('sigmad-revision-assets/mask-engine.js') }}?v=090" defer></script>
-<script src="{{ asset('sigmad-revision-assets/revision-ia.js') }}?v=0113r" defer></script>
-<script src="{{ asset('sigmad-revision-assets/sam-interactive.js') }}?v=0113r" defer></script>
+<script src="{{ asset('sigmad-revision-assets/revision-ia.js') }}?v=0114" defer></script>
+<script src="{{ asset('sigmad-revision-assets/sam-interactive.js') }}?v=0114" defer></script>
 <script src="{{ asset('sigmad-revision-assets/sectors-manager.js') }}?v=0112" defer></script>
 @endsection
