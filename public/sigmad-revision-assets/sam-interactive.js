@@ -20,7 +20,7 @@
     <div id="sam-options" class="rv-sam-options" hidden></div>
     <p id="sam-status" class="rv-sam-status" role="status">Selecciona una copa turquesa, después activa los puntos SAM.</p>
     <small class="rv-sam-disclaimer">SAM no identifica especies. Su puntuación NO es confianza frente al campo. El recorte usa teselas WebP HD.</small>`;
-  const dest=root.querySelector('.rv-brush-workbench') || root.querySelector('.rv-tools');
+  const dest=root.querySelector('#rv-sam-mount') || root.querySelector('.rv-brush-workbench') || root.querySelector('.rv-tools');
   if(!dest){console.error('SAM V0.10: no existe panel de herramientas');return;}
   dest.insertAdjacentElement('afterend',pane);
   let mode=null,active=false,boundMap=null,cues=[],cursorLayer=null,cursorSource=null;

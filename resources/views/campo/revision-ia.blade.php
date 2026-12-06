@@ -2,7 +2,7 @@
 @section('title', 'SIGMAD · Smart Annotation Studio')
 @push('styles')
 <link rel="stylesheet" href="{{ asset('sigmad-campo-assets/vendor/ol.css') }}">
-<link rel="stylesheet" href="{{ asset('sigmad-revision-assets/revision-ia.css') }}?v=093">
+<link rel="stylesheet" href="{{ asset('sigmad-revision-assets/revision-ia.css') }}?v=0113r">
 <link rel="stylesheet" href="{{ asset('sigmad-revision-assets/sam-interactive.css') }}?v=010c">
 <link rel="stylesheet" href="{{ asset('sigmad-revision-assets/sectors-manager.css') }}?v=0112">
 @endpush
@@ -14,7 +14,7 @@
       <h1>Editor de copas forestales</h1>
       <p class="rv-muted">Selecciona una copa, corrige su contorno y guarda la revisión</p>
     </div>
-    <div class="rv-header-right"><span class="rv-pill">V0.10 · SAM Interactive + Editor HD</span><a href="{{ url('/campo') }}" class="rv-link">Volver a Campo</a></div>
+    <div class="rv-header-right"><span class="rv-pill">SIGMAD V0.11.3 · Editor HD</span><a href="{{ url('/campo') }}" class="rv-link">Volver a Campo</a></div>
   </div>
 
   <div class="rv-topbar">
@@ -38,7 +38,8 @@
         <div><span class="rv-section-eyebrow">MAPA INTERACTIVO</span><h2>Ortomosaico maestro HD</h2></div>
         <div class="rv-map-status" id="rv-map-quality" data-quality="waiting">● Selecciona un conjunto</div>
       </div>
-      <div class="rv-tools rv-simple-tools">
+      <details class="rv-tools rv-simple-tools rv-tools-fold" id="rv-tools-fold">
+        <summary class="rv-tools-summary">Herramientas y opciones avanzadas <span>Pincel completo, contornos, dibujo y capas</span></summary>
         <div class="rv-workflow-step">
           <span class="rv-step-number">1</span>
           <div class="rv-step-description"><strong>Elige una copa</strong><small>Haz clic dentro de un contorno turquesa. Después selecciona cómo quieres corregirlo.</small></div>
@@ -80,10 +81,33 @@
             <button id="rv-cancel-draw" type="button" hidden>Cancelar dibujo</button>
           </div>
         </details>
-      </div>
+      </details>
+      <details id="rv-sam-fold" class="rv-sam-fold">
+        <summary>✦ SAM 2.1 · Asistente inteligente <span>Mostrar controles de Colab</span></summary>
+        <div id="rv-sam-mount"></div>
+      </details>
       <div class="rv-map-shell">
         <div id="rv-map" class="rv-map" aria-label="Ortomosaico maestro, predicciones y copas corregidas"></div>
         <canvas id="rv-brush-overlay" class="rv-brush-overlay" aria-label="Pincel geoespacial para modificar la copa seleccionada"></canvas>
+        <nav id="rv-quick-dock" class="rv-quick-dock" aria-label="Herramientas rápidas de copas">
+          <div class="rv-quick-top"><strong>Corregir copas</strong><span id="rv-quick-selected">Selecciona una copa</span></div>
+          <div class="rv-quick-actions" role="group" aria-label="Herramientas de edición">
+            <button id="rv-quick-select" type="button" title="Navegar sin pintar (N)" aria-label="Navegar por el mapa">↖ <span>Mover</span></button>
+            <button id="rv-quick-add" type="button" title="Agregar área a la copa seleccionada (A)" disabled>＋ <span>Agregar</span></button>
+            <button id="rv-quick-erase" type="button" title="Borrar parte de la copa (B)" disabled>− <span>Borrar</span></button>
+            <button id="rv-quick-mark" type="button" title="Marcar zona para borrarla (M)" disabled>▧ <span>Marcar</span></button>
+            <button id="rv-quick-undo" type="button" title="Deshacer Ctrl+Z" disabled>↶ <span>Deshacer</span></button>
+            <button id="rv-quick-redo" type="button" title="Rehacer Ctrl+Y" disabled>↷ <span>Rehacer</span></button>
+          </div>
+          <div class="rv-quick-bottom">
+            <label class="rv-quick-size" for="rv-quick-brush-size">Pincel <input id="rv-quick-brush-size" type="range" min="3" max="45" step="1" value="12" disabled><output id="rv-quick-size-output">12 px</output></label>
+            <button id="rv-quick-sam" type="button" title="Abrir SAM 2.1">✦ SAM</button>
+            <button id="rv-quick-sectors" type="button" title="Mostrar inspección por sectores">▦ Sectores</button>
+            <button id="rv-quick-save" type="button" class="rv-quick-save" disabled>Guardar avance</button>
+          </div>
+          <p id="rv-quick-progress" class="rv-quick-progress" data-state="idle" role="status" aria-live="polite">Abre una misión para comenzar.</p>
+          <p class="rv-quick-help">Rueda: zoom · Espacio + arrastrar: mover · Botón central: mover</p>
+        </nav>
         <div class="rv-floating-tools" aria-label="Navegación del mapa">
           <button id="rv-fit-all" type="button" title="Ver área completa" disabled>⛶ <span>Área completa</span></button>
           <button id="rv-focus" type="button" title="Enfocar la copa seleccionada" disabled>◎ <span>Enfocar copa</span></button>
@@ -104,6 +128,7 @@
 
     <aside class="rv-side">
       {{-- V0.11.2 · Inspección por sector, separada de revisión y aprobación. --}}
+      <details class="rv-side-fold" id="rv-sectors-fold"><summary>▦ Inspección por sectores <span>Revisar zonas y aprobar copas</span></summary>
       <section class="rv-panel sv-panel" id="sv-panel" aria-label="Gestor de sectores forestales">
         <div class="sv-head"><div><h2>Inspección por sectores</h2><p>Cuadrícula UTM de 25 m. Mantiene intactas las máscaras y SAM.</p></div><button type="button" id="sv-reload">Actualizar</button></div>
         <p id="sv-counter" class="sv-mini">Abre una misión para ver los sectores.</p>
@@ -134,11 +159,14 @@
         <p id="sv-save-warning" class="sv-warn">Las aprobaciones requieren una revisión guardada.</p>
         <p id="sv-message" role="status" aria-live="polite">Abre una misión para inspeccionar sectores.</p>
       </section>
+      </details>
+      <details class="rv-side-fold"><summary>◎ Buscar marca de campo <span>Navegación MAN</span></summary>
       <section class="rv-panel rv-navigation-panel">
         <div class="rv-panel-title"><h2>Buscar objetivo</h2><span>Localización rápida</span></div>
         <label class="rv-field"><span>Marca manual a inspeccionar</span><select id="rv-jump-man" disabled><option value="">Seleccionar marca MAN…</option></select></label>
         <p class="rv-hint">Selecciona una marca para centrar el mapa en su ubicación. Una marca MAN todavía no confirma un árbol omitido.</p>
       </section>
+      </details>
       <section class="rv-panel">
         <div class="rv-panel-title"><h2>Copa seleccionada</h2><span id="rv-selected">Ninguna seleccionada</span></div>
         <details class="rv-attrs-details"><summary>Etiquetas, especie y atributos <span>Opcional</span></summary>
@@ -174,7 +202,7 @@
       </section>
 
       <section class="rv-panel">
-        <div class="rv-panel-title"><h2>3 · Guarda la revisión</h2></div>
+        <div class="rv-panel-title"><h2>Guardar y continuar después</h2></div>
         <div class="rv-kpis">
           <div><strong id="rv-kpi-total">—</strong><span>Copas V2</span></div>
           <div><strong id="rv-kpi-pending">—</strong><span>Pendientes</span></div>
@@ -184,9 +212,9 @@
         <label class="rv-field"><span>Motivo obligatorio del guardado</span>
           <textarea id="rv-reason" rows="2" placeholder="Ej. Se separaron copas fusionadas tras revisar el ortomosaico."></textarea>
         </label>
-        <button type="button" class="rv-primary rv-wide" id="rv-save" disabled>Guardar revisión en SIGMAD</button>
+        <button type="button" class="rv-primary rv-wide" id="rv-save" disabled>Guardar revisión versionada</button>
         <button type="button" class="rv-outlined rv-wide" id="rv-export" disabled>Exportar GeoJSON V2</button>
-        <p class="rv-hint">Las revisiones se guardan en una tabla separada con número de versión. Los modelos originales, los puntos MAN y las mediciones no se modifican.</p>
+        <p class="rv-hint">Puedes guardar tantas veces como necesites y retomar otro día: al abrir la misión se carga la última revisión guardada. Guardar NO aprueba las copas ni autoriza entrenamiento.</p>
       </section>
 
       <section class="rv-panel">
@@ -211,7 +239,7 @@
 <script src="{{ asset('sigmad-campo-assets/vendor/proj4.js') }}" defer></script>
 <script src="{{ asset('sigmad-campo-assets/vendor/ol.js') }}" defer></script>
 <script src="{{ asset('sigmad-revision-assets/mask-engine.js') }}?v=090" defer></script>
-<script src="{{ asset('sigmad-revision-assets/revision-ia.js') }}?v=010c" defer></script>
-<script src="{{ asset('sigmad-revision-assets/sam-interactive.js') }}?v=010c" defer></script>
+<script src="{{ asset('sigmad-revision-assets/revision-ia.js') }}?v=0113r" defer></script>
+<script src="{{ asset('sigmad-revision-assets/sam-interactive.js') }}?v=0113r" defer></script>
 <script src="{{ asset('sigmad-revision-assets/sectors-manager.js') }}?v=0112" defer></script>
 @endsection
