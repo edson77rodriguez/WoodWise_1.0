@@ -21,6 +21,7 @@
   let samActionMode = null, showRejected = true, lastContextCoordinate = null;
   const unsavedNewIds = new Set();
   let fullscreenFallback = false;
+  let fieldPriorityVisibleIds = null; // NULL = ver todas; Set = filtro visual, sin modificar fuentes.
   const emit = (event) => document.dispatchEvent(new CustomEvent('sigmad:' + event));
   function quickNotice(message, state='info') {
     const el = $('rv-quick-progress');
@@ -944,7 +945,8 @@
     if(mode==='brush')turnBrushOff(true);
     if (map) {map.setTarget(null);map=null;}
     closeContextMenu();$('rv-map-labels').hidden=true;
-    hdTilesReady=false;fullMapExtent = null; currentMosaicGsd = null;nativeGsdResolution=null;clearMarkedStrokes(true);
+    hdTilesReady=false;fullMapExtent = null; currentMosaicGsd = null;nativeGsdResolution=null;
+    fieldPriorityVisibleIds=null;clearMarkedStrokes(true);
     setMapQuality('loading','● Buscando ortomosaico HD maestro…');
     const m=/^EPSG:(326|327)(\d{2})$/.exec(data.crs);
     if (!m) throw new Error('Este editor requiere CRS UTM EPSG:326xx o EPSG:327xx.');
@@ -1022,7 +1024,9 @@
       if(hdError) console.info('SIGMAD laboratorio: HD maestro no disponible:',hdError);
     }
     originalLayer=new ol.layer.Vector({source:originalSource,style:f=>polygonStyle(f,true),zIndex:10});
-    reviewLayer=new ol.layer.Vector({source:reviewSource,style:f=>polygonStyle(f),zIndex:11});
+    reviewLayer=new ol.layer.Vector({source:reviewSource,style:f=>
+      fieldPriorityVisibleIds===null || fieldPriorityVisibleIds.has(String(f.get('source_operational_id')||''))
+        ? polygonStyle(f) : null,zIndex:11});
     manualLayer=new ol.layer.Vector({source:manualSource,style:manualStyle,zIndex:12});
     layers.push(originalLayer,reviewLayer,manualLayer);
     map=new ol.Map({target:'rv-map',layers,view:new ol.View(viewOptions),
@@ -1289,6 +1293,37 @@
     if (!window.ol || !window.proj4 || !window.SigmadMaskEngine)
       alertMsg('Faltan OpenLayers, proj4 o el motor local de pinceles. Comprueba sus rutas.',true);
   }
+  // SIGMAD V0.11.5: navegación y filtro VISUAL, sin exponer edición ni payload dasométrico.
+  // Una correspondencia candidata no se convierte en decisión científica.
+  window.SIGMAD_FIELD_PRIORITY_HOST = Object.freeze({
+    snapshot(){return {mission_uuid:mission?.uuid||null,analysis_uuid:mission?.analysis_uuid||null,
+      mode,dirty,busy,review_revision:mission?.revision_no||0,
+      selected_id:selected?.get('annotation_uuid')||null};},
+    focusOriginal(id){
+      if(!map||!reviewSource||!mission||busy||mode!=='select')return false;
+      const candidates=reviewSource.getFeatures().filter(f=>String(f.get('source_operational_id')||'')===String(id)
+        && !['rejected','superseded'].includes(f.get('review_status')));
+      if(candidates.length!==1)return false; // Fusión/división: no escoger arbitrariamente.
+      fieldPriorityVisibleIds?.add(String(id));reviewLayer?.changed();
+      chooseFeature(candidates[0]);focusFeature(candidates[0]);return true;
+    },
+    focusGps(lon,lat){
+      if(!map||!mission||busy||mode!=='select'||!Number.isFinite(lon)||!Number.isFinite(lat)||
+         Math.abs(lon)>180||Math.abs(lat)>90)return false;
+      const point=ol.proj.transform([lon,lat],'EPSG:4326',mission.crs);
+      if(!point.every(Number.isFinite))return false;
+      const v=map.getView();v.animate({center:point,zoom:Math.min(v.getMaxZoom(),Math.max(v.getZoom()||0,v.getMaxZoom()-5)),duration:280});
+      return true;
+    },
+    showOnlyOriginalIds(ids){
+      if(!reviewLayer||!mission)return false;
+      if(ids===null){fieldPriorityVisibleIds=null;}
+      else if(Array.isArray(ids)&&ids.length<=1000){fieldPriorityVisibleIds=new Set(ids.map(String));}
+      else return false;
+      reviewLayer.changed();return true;
+    }
+  });
+
   // Puente mínimo del Gestor de Sectores V0.11.2. Los estados son de sólo lectura;
   // aprobar e inspeccionar se resuelven en sus controladores, NO en este editor.
   window.SIGMAD_SECTORS_HOST = Object.freeze({

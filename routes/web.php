@@ -239,6 +239,7 @@ Route::get('/analisis-uav/jobs/{analysisUuid}/v09u/estado',
 
     // SIGMAD Campo V0.10.0 — Auditoría científica.
 require __DIR__ . '/campo_auditoria.php';
+require __DIR__.'/sigmad_review_field_priority.php';
 });
 
 // =====================================================================

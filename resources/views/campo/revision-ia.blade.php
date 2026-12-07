@@ -5,6 +5,7 @@
 <link rel="stylesheet" href="{{ asset('sigmad-revision-assets/revision-ia.css') }}?v=0114">
 <link rel="stylesheet" href="{{ asset('sigmad-revision-assets/sam-interactive.css') }}?v=010c">
 <link rel="stylesheet" href="{{ asset('sigmad-revision-assets/sectors-manager.css') }}?v=0112">
+<link rel="stylesheet" href="{{ asset('sigmad-revision-assets/field-priority-v0115.css') }}?v=0115a">
 @endpush
 @section('content')
 <main id="review-app" class="rv-wrap">
@@ -14,7 +15,7 @@
       <h1>Editor de copas forestales</h1>
       <p class="rv-muted">Selecciona una copa, corrige su contorno y guarda la revisión</p>
     </div>
-    <div class="rv-header-right"><span class="rv-pill">SIGMAD V0.11.4 · Forest Annotation Workspace</span><a href="{{ url('/campo') }}" class="rv-link">Volver a Campo</a></div>
+    <div class="rv-header-right"><span class="rv-pill">SIGMAD V0.11.5 · Campo + UAV</span><a href="{{ url('/campo') }}" class="rv-link">Volver a Campo</a></div>
   </div>
 
   <div class="rv-topbar">
@@ -105,6 +106,7 @@
             <button id="rv-quick-sam-new" type="button" title="Crear una máscara para un árbol omitido con SAM" disabled>✦ Nueva IA</button>
             <button id="rv-quick-labels" type="button" title="Editar atributos de la copa seleccionada" disabled>✎ Etiquetas</button>
             <button id="rv-quick-sectors" type="button" title="Mostrar inspección por sectores">▦ Sectores</button>
+            <button id="fp-toggle" type="button" title="Mostrar árboles prioritarios sobre el mapa" aria-pressed="false">◎ Campo</button>
             <button id="rv-quick-save" type="button" class="rv-quick-save" disabled>Guardar avance</button>
           </div>
           <p id="rv-quick-progress" class="rv-quick-progress" data-state="idle" role="status" aria-live="polite">Abre una misión para comenzar.</p>
@@ -156,6 +158,41 @@
     </section>
 
     <aside class="rv-side">
+      {{-- V0.11.5 · Prioridad de campo. Sólo lectura, sin medidas dasométricas visibles. --}}
+      <details class="rv-side-fold" id="fp-panel" open>
+        <summary>◎ Árboles de campo prioritarios <span>Una sola capa maestra · sin DAP ni altura</span></summary>
+        <section class="rv-panel fp-panel" aria-label="Prioridad de revisión campo UAV">
+          <p id="fp-status" class="fp-status" role="status" aria-live="polite">Abre una misión para consultar registros vinculables.</p>
+          <div id="fp-summary" class="fp-summary" aria-label="Indicadores de correspondencia">
+            <span><strong id="fp-total">—</strong>Registros</span>
+            <span><strong id="fp-candidates">—</strong>Candidatos</span>
+            <span><strong id="fp-confirmed">—</strong>Confirmados</span>
+            <span><strong id="fp-pending">—</strong>Otros / pendientes</span>
+          </div>
+          <label class="rv-field"><span>Buscar árbol, candidato o UUID</span>
+            <input id="fp-search" type="search" maxlength="120" placeholder="Tree ID · OBJ_..." autocomplete="off">
+          </label>
+          <div class="fp-filters">
+            <label class="rv-field"><span>Brigada</span><select id="fp-brigade"><option value="">Todas las brigadas</option></select></label>
+            <label class="rv-field"><span>Correspondencia</span><select id="fp-match">
+              <option value="">Todos los estados</option><option value="candidata">Candidata</option>
+              <option value="confirmada">Confirmada</option><option value="dudosa">Dudosa</option>
+              <option value="conflicto">Conflicto</option><option value="sin_vinculo">Sin vínculo</option>
+              <option value="otros">Otras incidencias</option></select></label>
+            <label class="rv-field"><span>Especie de campo</span><select id="fp-species">
+              <option value="">Todas las especies</option><option value="PL">Pinus lawsonii</option>
+              <option value="QR">Quercus rugosa</option><option value="O">Otras</option>
+              <option value="ND">Sin determinar</option></select></label>
+          </div>
+          <label class="fp-toggle"><input type="checkbox" id="fp-only-map">
+            Mostrar en el mapa solo copas de esta lista filtrada</label>
+          <div class="fp-navigation"><button id="fp-prev" type="button" disabled>← Anterior</button>
+            <span id="fp-current">0 / 0</span><button id="fp-next" type="button" disabled>Siguiente →</button>
+            <button id="fp-refresh" type="button">Actualizar</button></div>
+          <div id="fp-list" class="fp-list" aria-label="Árboles prioritarios"></div>
+          <p class="fp-help">La coincidencia por ID es candidata, nunca aprobación. Las mediciones de DAP, altura, radios y volumen no se cargan en esta vista. Los filtros solo modifican la visualización.</p>
+        </section>
+      </details>
       {{-- V0.11.2 · Inspección por sector, separada de revisión y aprobación. --}}
       <details class="rv-side-fold" id="rv-sectors-fold"><summary>▦ Inspección por sectores <span>Revisar zonas y aprobar copas</span></summary>
       <section class="rv-panel sv-panel" id="sv-panel" aria-label="Gestor de sectores forestales">
@@ -262,13 +299,15 @@
     history_url: @json(route('campo.review.history', ['mission' => '__UUID__'])),
     revision_url: @json(route('campo.review.revision', ['mission' => '__UUID__', 'version' => '__VERSION__'])),
     sectors_url: @json(route('campo.review.sectors.index', ['mission' => '__UUID__'])),
-    approvals_url: @json(route('campo.review.approvals.index', ['mission' => '__UUID__']))
+    approvals_url: @json(route('campo.review.approvals.index', ['mission' => '__UUID__'])),
+    field_priority_url: @json(route('campo.review.field.priority', ['mission' => '__UUID__']))
   };
 </script>
 <script src="{{ asset('sigmad-campo-assets/vendor/proj4.js') }}" defer></script>
 <script src="{{ asset('sigmad-campo-assets/vendor/ol.js') }}" defer></script>
 <script src="{{ asset('sigmad-revision-assets/mask-engine.js') }}?v=090" defer></script>
-<script src="{{ asset('sigmad-revision-assets/revision-ia.js') }}?v=0114" defer></script>
+<script src="{{ asset('sigmad-revision-assets/revision-ia.js') }}?v=0115a" defer></script>
 <script src="{{ asset('sigmad-revision-assets/sam-interactive.js') }}?v=0114" defer></script>
 <script src="{{ asset('sigmad-revision-assets/sectors-manager.js') }}?v=0112" defer></script>
+<script src="{{ asset('sigmad-revision-assets/field-priority-v0115.js') }}?v=0115a" defer></script>
 @endsection
