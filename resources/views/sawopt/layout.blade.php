@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'SAWOPT-AI | Sigma')</title>
-    <link rel="stylesheet" href="{{ asset('sawopt/app-B5sPqD50.css') }}">
+    <link rel="stylesheet" href="{{ asset('sawopt/app-B5sPqD50.css').'?v=fonts2' }}">
     <script type="module" src="{{ asset('sawopt/app-khKdHpjB.js') }}"></script>
 </head>
 <body class="app-shell">

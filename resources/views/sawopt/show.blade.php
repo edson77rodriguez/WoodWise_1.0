@@ -1,6 +1,6 @@
 @extends('sawopt.layout')
 
-@section('title', 'Resultados | SAWOPT-AI')
+@section('title', 'Análisis #'.$analysis->displayNumber().' | SAWOPT-AI')
 @section('page-title', 'Resultados')
 
 @php
@@ -79,7 +79,8 @@
 
 <div class="results-shell {{ $analysisMode === 'individual' ? 'is-individual' : 'is-truck' }}" data-log-browser>
 
-    <div class="d-flex flex-wrap justify-content-end gap-2 mb-3">
+    <div class="d-flex flex-wrap justify-content-end align-items-center gap-2 mb-3">
+        <h1 class="h5 me-auto mb-0">Análisis #{{ $analysis->displayNumber() }}</h1>
         @if($analysis->canUpdateTruckReference())
             <a class="btn btn-outline-forest btn-sm" href="{{ route('sawopt.reference.edit', $analysis) }}">Marcar llanta</a>
         @endif
@@ -721,7 +722,7 @@
 
                                         <i class="bi bi-image"></i>
 
-                                        Sin patron
+                                        {{ data_get($troza, 'estado') === 'medida_sin_patron' ? 'Sin patrón comercial' : 'Sin patrón' }}
 
                                     </span>
 
