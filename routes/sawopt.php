@@ -19,6 +19,10 @@ Route::prefix('analisis-sawopt')->name('sawopt.')
         Route::get('/historial', [AnalysisController::class, 'index'])->name('index');
         Route::get('/{analysis}', [AnalysisController::class, 'show'])->whereNumber('analysis')->name('show');
         Route::delete('/{analysis}', [AnalysisController::class, 'destroy'])->whereNumber('analysis')->name('destroy');
+        Route::get('/{analysis}/referencia', [AnalysisController::class, 'editReference'])
+            ->whereNumber('analysis')->name('reference.edit');
+        Route::patch('/{analysis}/referencia', [AnalysisController::class, 'updateReference'])
+            ->whereNumber('analysis')->name('reference.update');
         Route::get('/{analysis}/reporte', AnalysisReportController::class)->whereNumber('analysis')->name('report');
         Route::get('/{analysis}/imagen/{image}', AnalysisImageController::class)
             ->whereNumber('analysis')->whereIn('image', ['original', 'face-a', 'face-b'])->name('image.image');

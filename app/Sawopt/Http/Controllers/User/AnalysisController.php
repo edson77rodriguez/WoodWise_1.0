@@ -187,13 +187,65 @@ class AnalysisController extends Controller
                 : 'El análisis se guardó. Consulta el error de procesamiento.'
         );
 }
+    public function editReference(Analysis $analysis): View
+    {
+        abort_unless($analysis->analysis_mode === 'truck' && $analysis->status === AnalysisStatus::Pending, 409);
+        return view('sawopt.reference', compact('analysis'));
+    }
+
+    public function updateReference(Request $request, Analysis $analysis): RedirectResponse
+    {
+        abort_unless($analysis->analysis_mode === 'truck' && $analysis->status === AnalysisStatus::Pending, 409);
+
+        $data = $request->validate([
+            'diameter_m' => ['required', 'numeric', 'between:0.1,5'],
+            'point_a_x' => ['required', 'numeric', 'between:0,1'],
+            'point_a_y' => ['required', 'numeric', 'between:0,1'],
+            'point_b_x' => ['required', 'numeric', 'between:0,1'],
+            'point_b_y' => ['required', 'numeric', 'between:0,1'],
+        ]);
+
+        $path = $analysis->face_a_image_path ?? $analysis->original_image_path;
+        $disk = \Illuminate\Support\Facades\Storage::disk('local');
+        abort_unless($path && $disk->exists($path), 404, 'No se encontró la foto del cargamento.');
+
+        $size = @getimagesize($disk->path($path));
+        abort_if($size === false, 422, 'No se pudieron leer las dimensiones de la foto.');
+        [$width, $height] = $size;
+        $distance = hypot(
+            ((float) $data['point_b_x'] - (float) $data['point_a_x']) * $width,
+            ((float) $data['point_b_y'] - (float) $data['point_a_y']) * $height
+        );
+
+        if ($distance < 2) {
+            return back()->withInput()->withErrors(['point_b_x' => 'Marca dos bordes distintos de la llanta.']);
+        }
+
+        $updated = Analysis::query()->whereKey($analysis->getKey())
+            ->where('analysis_mode', 'truck')
+            ->where('status', AnalysisStatus::Pending->value)
+            ->update([
+                'calibration_method' => 'tire',
+                'reference_measurement' => $data['diameter_m'],
+                'reference_unit' => 'm',
+                'reference_point_a_x' => $data['point_a_x'],
+                'reference_point_a_y' => $data['point_a_y'],
+                'reference_point_b_x' => $data['point_b_x'],
+                'reference_point_b_y' => $data['point_b_y'],
+                'reference_pixel_distance' => $distance,
+            ]);
+        abort_unless($updated === 1, 409, 'El análisis ya no está pendiente.');
+
+        return redirect()->route('sawopt.index')->with('status', 'Referencia de llanta guardada.');
+    }
+
     public function destroy(Analysis $analysis): RedirectResponse
     {
         $deleted = Analysis::query()->whereKey($analysis->getKey())
-            ->whereIn('status', [AnalysisStatus::Completed->value, AnalysisStatus::Failed->value])
+            ->whereIn('status', [AnalysisStatus::Pending->value, AnalysisStatus::Completed->value, AnalysisStatus::Failed->value])
             ->delete();
 
-        abort_unless($deleted === 1, 409, 'Solo se pueden eliminar análisis finalizados.');
+        abort_unless($deleted === 1, 409, 'Este análisis ya no se puede eliminar. Actualiza el historial para ver su estado.');
 
         return redirect()->route('sawopt.index')->with('status', 'Análisis eliminado.');
     }

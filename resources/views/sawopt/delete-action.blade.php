@@ -1,4 +1,4 @@
-@if (in_array($analysis->status, [\App\Sawopt\Enums\AnalysisStatus::Completed, \App\Sawopt\Enums\AnalysisStatus::Failed], true))
+@if (in_array($analysis->status, [\App\Sawopt\Enums\AnalysisStatus::Pending, \App\Sawopt\Enums\AnalysisStatus::Completed, \App\Sawopt\Enums\AnalysisStatus::Failed], true))
     <form method="POST" action="{{ route('sawopt.destroy', $analysis) }}"
           onsubmit="return window.confirm('¿Eliminar el análisis #{{ $analysis->id }} del historial?');">
         @csrf

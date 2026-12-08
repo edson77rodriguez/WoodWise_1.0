@@ -77,6 +77,9 @@
 <div class="results-shell {{ $analysisMode === 'individual' ? 'is-individual' : 'is-truck' }}" data-log-browser>
 
     <div class="d-flex flex-wrap justify-content-end gap-2 mb-3">
+        @if($analysis->analysis_mode === 'truck' && $analysis->status === \App\Sawopt\Enums\AnalysisStatus::Pending)
+            <a class="btn btn-outline-forest btn-sm" href="{{ route('sawopt.reference.edit', $analysis) }}">Marcar llanta</a>
+        @endif
         @include('sawopt.delete-action')
         <a
             class="btn btn-forest btn-sm"
