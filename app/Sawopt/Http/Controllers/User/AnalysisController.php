@@ -2,10 +2,9 @@
 
 namespace App\Sawopt\Http\Controllers\User;
 
-use App\Sawopt\Services\AnalysisModel\ExternalAnalysisModelService;
+use App\Sawopt\Services\ProcessAnalysis;
 use App\Models\Parcela;
 use App\Models\Especie;
-use App\Sawopt\Data\AnalysisRequestData;
 use App\Sawopt\Enums\AnalysisStatus;
 use App\Sawopt\Enums\WoodSpecies;
 use Illuminate\Routing\Controller;
@@ -14,7 +13,6 @@ use App\Sawopt\Models\Analysis;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
-use Throwable;
 
 class AnalysisController extends Controller
 {
@@ -77,7 +75,7 @@ class AnalysisController extends Controller
 
     public function store(
     StoreAnalysisRequest $request,
-    ExternalAnalysisModelService $modelService,
+    ProcessAnalysis $processor,
 ): RedirectResponse {
     /* El módulo individual usa ambas caras para calcular Smalian. */
     $imagePath = $request->file('face_a_image')->store('sawopt/analyses', 'local');
@@ -169,39 +167,14 @@ class AnalysisController extends Controller
         'status' => AnalysisStatus::Pending,
     ]);
 
-    try {
-        /*
-         * El procesamiento de cargamentos puede superar el limite PHP
-         * predeterminado de 60 segundos aunque FastAPI termine correctamente.
-         * Alineamos el limite de esta peticion con el timeout documentado del
-         * motor para evitar dejar el analisis permanentemente en "pending".
-         */
-        set_time_limit(
-            (int) config('sawopt.timeout', 1800) + 30
-        );
-
-        $response = $modelService->analyze(
-            AnalysisRequestData::fromAnalysis($analysis)
-        );
-
-        $analysis->update(array_merge(
-            $response->toAnalysisAttributes(),
-            [
-                'status' => $response->successful
-                    ? AnalysisStatus::Completed
-                    : AnalysisStatus::Failed,
-
-                'processed_at' => now(),
-            ]
-        ));
-    } catch (Throwable $exception) {
-        $analysis->update([
-            'status' => AnalysisStatus::Failed,
-            'error_message' =>
-                'No fue posible consultar el motor SAWOPT-AI.',
-        ]);
+    if (config('sawopt.defer_processing')) {
+        return redirect()->route('sawopt.index')
+            ->with('status', 'Análisis guardado. Consulta el historial para ver su estado.');
     }
 
+    set_time_limit((int) config('sawopt.timeout', 1800) + 30);
+    $processor->run($analysis);
+    $analysis->refresh();
 
     return redirect()
         ->route('sawopt.show', $analysis)
