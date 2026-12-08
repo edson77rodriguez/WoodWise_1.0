@@ -25,6 +25,9 @@
 
     $recovery = $analysis->globalRecoveryPercentage();
     $volume = $analysis->totalVolumeM3();
+    $partialVolume = $analysis->payloadValue('volumen.estado') === 'incompleto' && $physicalValid
+        ? $analysis->payloadValue('volumen.volumen_parcial_procesado_m3')
+        : null;
     $products = $analysis->productTotals();
     $totalPieces = $analysis->totalPieces();
     $strategies = $analysis->winningStrategies();
@@ -138,7 +141,7 @@
 
             <img
                 src="{{ $displayImageUrl }}"
-                alt="Imagen analizada del analisis #{{ $analysis->id }}"
+                alt="Imagen analizada del analisis #{{ $analysis->displayNumber() }}"
             >
 
             <div class="image-file-label">
@@ -283,6 +286,10 @@
                         }}
 
                     </strong>
+
+                    @if(is_numeric($partialVolume))
+                        <small>Volumen parcial de {{ $processed }} de {{ $detected }} trozas: {{ number_format((float) $partialVolume, 4) }} m³</small>
+                    @endif
 
                     <div class="progress pro-progress">
 
@@ -1288,12 +1295,20 @@
                 </div>
 
 
+            @elseif(in_array($analysis->status, [\App\Sawopt\Enums\AnalysisStatus::Pending, \App\Sawopt\Enums\AnalysisStatus::Processing], true))
+                <div class="alert alert-info mt-3 mb-0">
+                    <strong>Resultados pendientes</strong>
+                    <p class="mb-0 mt-1">El motor aún no ha entregado los resultados de este análisis.</p>
+                </div>
+            @elseif($analysis->status === \App\Sawopt\Enums\AnalysisStatus::Failed)
+                <div class="alert alert-warning mt-3 mb-0">
+                    <strong>Procesamiento fallido</strong>
+                    <p class="mb-0 mt-1">{{ $analysis->error_message ?: 'El motor no devolvió resultados.' }}</p>
+                </div>
             @else
-
                 <div class="alert alert-secondary mt-3 mb-0">
-
                     <strong>
-                        Analisis historico
+                        Análisis histórico
                     </strong>
 
                     <p class="mb-0 mt-1">

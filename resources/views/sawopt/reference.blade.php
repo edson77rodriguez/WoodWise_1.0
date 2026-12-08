@@ -5,7 +5,7 @@
 @section('content')
 <main class="analysis-page">
     <section class="analysis-card mx-auto" style="max-width: 64rem">
-        <h1 class="h3">Marcar llanta del análisis #{{ $analysis->id }}</h1>
+        <h1 class="h3">Marcar llanta del análisis #{{ $analysis->displayNumber() }}</h1>
         <p>Marca dos bordes exteriores opuestos de la llanta, pasando por el centro. Usa 1.00 m si ese es su diámetro exterior.</p>
         @if($errors->any())
             <ul class="alert alert-danger ps-4" role="alert">

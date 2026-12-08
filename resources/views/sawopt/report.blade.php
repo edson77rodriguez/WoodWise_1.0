@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
     <meta charset="utf-8">
-    <title>Reporte SAWOPT-AI | Análisis #{{ $analysis->id }}</title>
+    <title>Reporte SAWOPT-AI | Análisis #{{ $analysis->displayNumber() }}</title>
     <style>
         :root {
             --report-forest-deep: #063B27;
@@ -55,7 +55,7 @@
     <div class="report-title">
         <h1>REPORTE DE ANÁLISIS DE TROZA</h1>
         <div class="meta">
-            Análisis #{{ $analysis->id }}
+            Análisis #{{ $analysis->displayNumber() }}
             @if($analysisDate) | Fecha: {{ $analysisDate }} @endif
             | Propietario: {{ $ownerName }}
             | Parcela: {{ $parcelName }}

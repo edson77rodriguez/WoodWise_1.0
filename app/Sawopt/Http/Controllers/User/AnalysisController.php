@@ -34,6 +34,13 @@ class AnalysisController extends Controller
         $perPage = in_array($perPage, [8, 12, 24], true) ? $perPage : 8;
 
         $analyses = Analysis::query()
+            ->select('sawopt_analyses.*')
+            ->selectSub(
+                Analysis::query()->from('sawopt_analyses as earlier')
+                    ->whereColumn('earlier.id', '<=', 'sawopt_analyses.id')
+                    ->selectRaw('count(*)'),
+                'display_number'
+            )
             ->when($search !== '', fn ($query) => $query->whereHas(
                 'parcel',
                 fn ($parcel) => $parcel->where('nom_parcela', 'like', "%{$search}%")

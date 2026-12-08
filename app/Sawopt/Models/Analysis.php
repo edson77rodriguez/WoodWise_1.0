@@ -240,6 +240,12 @@ class Analysis extends Model
             && ! $this->hasValidPhysicalCalibration();
     }
 
+    public function displayNumber(): int
+    {
+        return (int) ($this->getAttribute('display_number') ??
+            static::query()->where('id', '<=', $this->getKey())->count());
+    }
+
     public function canUpdateTruckReference(): bool
     {
         return $this->analysis_mode === 'truck' && (

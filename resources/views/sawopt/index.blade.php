@@ -97,9 +97,9 @@
                     $isIndividual = $analysis->analysis_mode === 'individual';
                 @endphp
                 <article class="history-analysis-card">
-                    <a href="{{ route('sawopt.show', $analysis) }}" class="history-card-image" aria-label="Abrir análisis #{{ $analysis->id }}">
-                        <img src="{{ $analysis->imageUrl() }}" alt="Fotografía del análisis #{{ $analysis->id }}" loading="lazy">
-                        <span class="history-card-id">#{{ $analysis->id }}</span>
+                    <a href="{{ route('sawopt.show', $analysis) }}" class="history-card-image" aria-label="Abrir análisis #{{ $analysis->displayNumber() }}">
+                        <img src="{{ $analysis->imageUrl() }}" alt="Fotografía del análisis #{{ $analysis->displayNumber() }}" loading="lazy">
+                        <span class="history-card-id">#{{ $analysis->displayNumber() }}</span>
                         <span class="history-card-mode"><i class="bi {{ $isIndividual ? 'bi-bullseye' : 'bi-truck' }}"></i>{{ $isIndividual ? 'Troza individual' : 'Cargamento' }}</span>
                     </a>
                     <div class="history-card-body">
