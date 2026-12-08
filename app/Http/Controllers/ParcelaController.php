@@ -213,7 +213,12 @@ class ParcelaController extends Controller
             'CP'           => 'required|integer|min:10000|max:99999',
         ]);
 
-        Parcela::create($validatedData);
+        $parcela = Parcela::create($validatedData);
+
+        if ($request->input('return_to') === 'sawopt') {
+            return redirect()->route('sawopt.create', ['parcel' => $parcela->getKey()])
+                ->with('status', 'Parcela creada. Ya puedes iniciar el análisis.');
+        }
 
         return redirect()->route('parcelas.index')->with('register', 'Parcela agregada exitosamente.');
     }

@@ -1,0 +1,535 @@
+<?php
+
+namespace App\Sawopt\Services\AnalysisModel;
+
+use App\Sawopt\Contracts\AnalysisModelServiceInterface;
+use App\Sawopt\Data\AnalysisRequestData;
+use App\Sawopt\Data\AnalysisResponseData;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use RuntimeException;
+use Throwable;
+
+class ExternalAnalysisModelService implements AnalysisModelServiceInterface
+{
+    /**
+     * Envia un analisis al motor Python SAWOPT-AI V2.
+     *
+     * Flujo final:
+     * Laravel
+     * -> imagen de cara menor
+     * -> especie de referencia
+     * -> longitud
+     * -> FastAPI
+     * -> deteccion ArUco
+     * -> segmentacion
+     * -> geometria
+     * -> volumen
+     * -> optimizacion.
+     */
+    public function analyze(AnalysisRequestData $request): AnalysisResponseData
+    {
+        try {
+            $baseUrl = $this->baseUrl();
+
+            if (
+                !$request->imagePath ||
+                !file_exists($request->imagePath)
+            ) {
+                return new AnalysisResponseData(
+                    successful: false,
+                    isDemo: false,
+                    errorMessage: 'No se encontro la imagen de la cara menor.'
+                );
+            }
+
+            if (
+                $request->analysisMode === 'individual'
+                && (
+                    !$request->imagePathB
+                    || !file_exists($request->imagePathB)
+                )
+            ) {
+                return new AnalysisResponseData(
+                    successful: false,
+                    isDemo: false,
+                    errorMessage: 'No se encontró la fotografía de la cara B.'
+                );
+            }
+
+            /*
+             * Construccion de la peticion multipart.
+             *
+             * IMPORTANTE:
+             * FastAPI mantiene temporalmente el nombre HTTP
+             * "face_a_image" por compatibilidad.
+             *
+             * Semanticamente representa la CARA MENOR.
+             */
+            $requestBuilder = $this->httpClient()
+                ->attach(
+                    'analysis_id',
+                    'sigma-' . $request->analysisId
+                )
+                ->attach(
+                    'reference_species',
+                    (string) $request->referenceSpecies
+                )
+                ->attach(
+                    'log_length_m',
+                    (string) $request->logLengthM
+                )
+                ->attach(
+                    'volume_mode',
+                    'circular_automatico_lote'
+                )
+                ->attach(
+                    'analysis_mode',
+                    $request->analysisMode
+                );
+
+            if ($request->pixelsPerCm !== null) {
+                $requestBuilder = $requestBuilder->attach(
+                    'px_per_cm',
+                    (string) $request->pixelsPerCm
+                );
+            }
+
+            $requestBuilder = $requestBuilder
+                ->attach(
+                    'face_a_image',
+                    fopen($request->imagePath, 'rb'),
+                    basename($request->imagePath)
+                );
+
+            if ($request->analysisMode === 'individual') {
+                $requestBuilder = $requestBuilder->attach(
+                    'face_b_image',
+                    fopen($request->imagePathB, 'rb'),
+                    basename($request->imagePathB)
+                );
+            }
+
+            /*
+             * Laravel -> FastAPI V2.
+             */
+            $response = $requestBuilder->post(
+                $baseUrl . '/analyze'
+            );
+
+            /*
+             * Error HTTP.
+             */
+            if (!$response->successful()) {
+                Log::warning(
+                    'SAWOPT-AI V2 returned HTTP error',
+                    [
+                        'status' => $response->status(),
+                        'analysis_id' => $request->analysisId,
+                        'body' => $response->body(),
+                    ]
+                );
+
+                return new AnalysisResponseData(
+                    successful: false,
+                    isDemo: false,
+                    errorMessage:
+                        'El motor SAWOPT-AI devolvio un error HTTP '
+                        . $response->status()
+                        . '.'
+                );
+            }
+
+            /*
+             * Decodificacion del JSON.
+             */
+            $payload = $response->json();
+
+            if (!is_array($payload)) {
+                Log::error(
+                    'SAWOPT-AI V2 returned invalid JSON payload',
+                    [
+                        'analysis_id' => $request->analysisId,
+                        'body' => $response->body(),
+                    ]
+                );
+
+                return new AnalysisResponseData(
+                    successful: false,
+                    isDemo: false,
+                    errorMessage:
+                        'El motor SAWOPT-AI devolvio una respuesta no valida.'
+                );
+            }
+
+            /*
+             * =====================================================
+             * ESTADO
+             * =====================================================
+             *
+             * API V2 puede responder:
+             *
+             * "estado": "completado"
+             *
+             * Tambien conservamos compatibilidad con:
+             *
+             * "estado": {
+             *     "codigo": "completado"
+             * }
+             */
+            $estado = data_get($payload, 'estado');
+
+            if (is_array($estado)) {
+                $statusCode = (string) (
+                    $estado['codigo']
+                    ?? 'error'
+                );
+            } else {
+                $statusCode = is_string($estado)
+                    ? $estado
+                    : 'error';
+            }
+
+            $successful = in_array(
+                $statusCode,
+                [
+                    'completado',
+                    'completado_con_errores',
+                ],
+                true
+            );
+
+            /*
+             * =====================================================
+             * CALIBRACION FISICA
+             * =====================================================
+             *
+             * Este indicador es la fuente de verdad.
+             *
+             * Si fisica_valida=false:
+             * - NO guardar volumen fisico.
+             * - NO guardar aprovechamiento fisico.
+             * - La vista bloqueara piezas/patron/recomendacion.
+             */
+            $physicalCalibrationValid = data_get(
+                $payload,
+                'calibracion.fisica_valida'
+            );
+
+            $physicalCalibrationValid =
+                $physicalCalibrationValid === true;
+
+            /*
+             * =====================================================
+             * VOLUMEN
+             * =====================================================
+             */
+            $estimatedVolumeM3 = null;
+
+            if ($physicalCalibrationValid) {
+                $volume = data_get(
+                    $payload,
+                    'volumen.volumen_total_m3'
+                );
+
+                if (is_numeric($volume)) {
+                    $estimatedVolumeM3 = (float) $volume;
+                }
+            }
+
+            /*
+             * =====================================================
+             * APROVECHAMIENTO
+             * =====================================================
+             */
+            $recoveryPercentage = null;
+
+            if ($physicalCalibrationValid) {
+                $recovery = data_get(
+                    $payload,
+                    'aprovechamiento.global_pct'
+                );
+
+                if (is_numeric($recovery)) {
+                    $recoveryPercentage = (float) $recovery;
+                }
+            }
+
+            /*
+             * Las estrategias MIXTO / SOLO TABLAS /
+             * SOLO TABLONES / SOLO BARROTES / SOLO POLINES
+             * no son valores del enum RecommendedProduct.
+             *
+             * El detalle queda dentro de resultPayload.
+             */
+            $recommendedProduct = null;
+
+            /*
+             * El pipeline V2 recibe la especie manualmente.
+             * Por ahora no realiza clasificacion automatica.
+             */
+            $predictedSpecies = null;
+            $speciesConfidence = null;
+
+            /*
+             * Las metricas geometricas detalladas permanecen
+             * dentro del payload de cada troza.
+             *
+             * No inventamos una geometria global.
+             */
+            $estimatedDiameterCm = null;
+            $estimatedAreaCm2 = null;
+            $estimatedPerimeterCm = null;
+            $majorAxisCm = null;
+            $minorAxisCm = null;
+            $circularity = null;
+            $ovalness = null;
+
+            /*
+             * No existe actualmente una confianza global unica.
+             */
+            $modelConfidence = null;
+
+            /*
+             * =====================================================
+             * MENSAJE DE ERROR
+             * =====================================================
+             */
+            $errorMessage = null;
+
+            if (!$successful) {
+                if (is_array($estado)) {
+                    $errorMessage = (string) (
+                        $estado['mensaje']
+                        ?? 'El motor SAWOPT-AI no pudo completar el analisis.'
+                    );
+                } else {
+                    $errorMessage = (string) (
+                        data_get($payload, 'mensaje')
+                        ?? data_get($payload, 'error')
+                        ?? 'El motor SAWOPT-AI no pudo completar el analisis.'
+                    );
+                }
+            }
+
+            /*
+             * =====================================================
+             * LOG
+             * =====================================================
+             *
+             * API V2 utiliza conteos principalmente en nivel raiz.
+             * Conservamos fallback para payloads V1.
+             */
+            $processedLogs =
+                data_get($payload, 'trozas_procesadas')
+                ?? data_get(
+                    $payload,
+                    'conteo.trozas_procesadas'
+                );
+
+            $errors =
+                data_get($payload, 'errores')
+                ?? data_get(
+                    $payload,
+                    'conteo.errores'
+                );
+
+            $mode =
+                data_get($payload, 'calibracion.modo')
+                ?? data_get(
+                    $payload,
+                    'metadatos.modo'
+                );
+
+            Log::info(
+                'SAWOPT-AI V2 analysis completed',
+                [
+                    'analysis_id' => $request->analysisId,
+                    'status_code' => $statusCode,
+                    'physical_calibration_valid' =>
+                        $physicalCalibrationValid,
+                    'processed_logs' => $processedLogs,
+                    'errors' => is_array($errors)
+                        ? count($errors)
+                        : $errors,
+                    'recovery_percentage' =>
+                        $recoveryPercentage,
+                    'volume_m3' =>
+                        $estimatedVolumeM3,
+                    'mode' => $mode,
+                ]
+            );
+
+            /*
+             * =====================================================
+             * RESPUESTA PARA LARAVEL
+             * =====================================================
+             */
+            return new AnalysisResponseData(
+                predictedSpecies: $predictedSpecies,
+                speciesConfidence: $speciesConfidence,
+
+                estimatedDiameterCm: $estimatedDiameterCm,
+                estimatedAreaCm2: $estimatedAreaCm2,
+                estimatedPerimeterCm: $estimatedPerimeterCm,
+                majorAxisCm: $majorAxisCm,
+                minorAxisCm: $minorAxisCm,
+                circularity: $circularity,
+                ovalness: $ovalness,
+
+                estimatedVolumeM3: $estimatedVolumeM3,
+
+                recommendedProduct: $recommendedProduct,
+                recoveryPercentage: $recoveryPercentage,
+
+                modelConfidence: $modelConfidence,
+                isDemo: false,
+                successful: $successful,
+                errorMessage: $errorMessage,
+
+                /*
+                 * Conservamos INTEGRO el JSON del motor.
+                 *
+                 * Analysis.php y show.blade.php usan este payload
+                 * para mostrar calibracion, trozas, productos,
+                 * patrones y demas informacion.
+                 */
+                resultPayload: $payload,
+            );
+
+        } catch (Throwable $exception) {
+            Log::error(
+                'Failed to call SAWOPT-AI V2',
+                [
+                    'exception' => $exception->getMessage(),
+                    'analysis_id' => $request->analysisId,
+                ]
+            );
+
+            return new AnalysisResponseData(
+                successful: false,
+                isDemo: false,
+                errorMessage:
+                    'No fue posible consultar el motor SAWOPT-AI.'
+            );
+        }
+    }
+
+    /**
+     * Comprueba la disponibilidad de FastAPI.
+     */
+    public function health(): array
+    {
+        try {
+            $baseUrl = $this->baseUrl();
+
+            $response = $this->httpClient()
+                ->get($baseUrl . '/health');
+
+            if (!$response->successful()) {
+                return [
+                    'ok' => false,
+                    'driver' => 'external',
+                    'message' =>
+                        'El motor SAWOPT-AI respondio con HTTP '
+                        . $response->status()
+                        . '.',
+                    'status' => $response->status(),
+                ];
+            }
+
+            $payload = $response->json();
+
+            /*
+             * No basta con HTTP 200.
+             * FastAPI tambien debe indicar ok=true.
+             */
+            $ok = is_array($payload)
+                && ($payload['ok'] ?? false) === true;
+
+            return [
+                'ok' => $ok,
+                'driver' => 'external',
+
+                'message' => $ok
+                    ? 'Conexion disponible.'
+                    : 'La API respondio, pero el motor SAWOPT-AI no esta disponible.',
+
+                'status' => $response->status(),
+
+                'service' =>
+                    $payload['service'] ?? null,
+
+                'api_version' =>
+                    $payload['api_version'] ?? null,
+
+                'pipeline_exists' =>
+                    $payload['pipeline_exists'] ?? null,
+
+                'workflow' =>
+                    $payload['workflow'] ?? null,
+
+                'calibration' =>
+                    $payload['calibration'] ?? null,
+            ];
+
+        } catch (Throwable $exception) {
+            return [
+                'ok' => false,
+                'driver' => 'external',
+                'message' =>
+                    'No se pudo conectar con el motor SAWOPT-AI: '
+                    . $exception->getMessage(),
+            ];
+        }
+    }
+
+    /**
+     * Cliente HTTP comun.
+     */
+    private function httpClient(): PendingRequest
+    {
+        $http = Http::timeout(
+            (int) config(
+                'sawopt.timeout',
+                1800
+            )
+        )
+            ->connectTimeout(10)
+            ->acceptJson();
+
+        $token = config(
+            'sawopt.api_token'
+        );
+
+        if ($token) {
+            $http = $http->withToken(
+                (string) $token
+            );
+        }
+
+        return $http;
+    }
+
+    /**
+     * URL base de FastAPI.
+     */
+    private function baseUrl(): string
+    {
+        $baseUrl = rtrim(
+            (string) config(
+                'sawopt.base_url'
+            ),
+            '/'
+        );
+
+        if ($baseUrl === '') {
+            throw new RuntimeException(
+                'ANALYSIS_MODEL_BASE_URL no esta configurado.'
+            );
+        }
+
+        return $baseUrl;
+    }
+}
