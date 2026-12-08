@@ -395,7 +395,9 @@ class ExternalAnalysisModelService implements AnalysisModelServiceInterface
                  * para mostrar calibracion, trozas, productos,
                  * patrones y demas informacion.
                  */
-                resultPayload: $payload,
+                resultPayload: config('sawopt.mirror_artifacts')
+                    ? $this->mirrorArtifacts($payload, $request->analysisId)
+                    : $payload,
             );
 
         } catch (Throwable $exception) {
@@ -488,6 +490,72 @@ class ExternalAnalysisModelService implements AnalysisModelServiceInterface
     /**
      * Cliente HTTP comun.
      */
+    private function mirrorArtifacts(array $payload, int $analysisId): array
+    {
+        $copies = [];
+        $transfer = function ($path) use ($analysisId, &$copies): ?string {
+            if (!is_string($path) || $path === '') {
+                return null;
+            }
+            if (!array_key_exists($path, $copies)) {
+                $copies[$path] = $this->downloadArtifact($path, $analysisId);
+            }
+            return $copies[$path];
+        };
+
+        if (isset($payload['archivos']['imagen_numerada'])) {
+            $payload['archivos']['imagen_numerada'] = $transfer($payload['archivos']['imagen_numerada']);
+        }
+
+        foreach ($payload['trozas'] ?? [] as $index => $troza) {
+            if (isset($troza['archivos']['patron_png'])) {
+                $payload['trozas'][$index]['archivos']['patron_png'] = $transfer($troza['archivos']['patron_png']);
+            }
+            foreach ($troza['alternativas'] ?? [] as $alternative => $variant) {
+                if (isset($variant['patron_png'])) {
+                    $payload['trozas'][$index]['alternativas'][$alternative]['patron_png'] = $transfer($variant['patron_png']);
+                }
+            }
+        }
+
+        return $payload;
+    }
+
+    private function downloadArtifact(string $source, int $analysisId): ?string
+    {
+        try {
+            $response = $this->httpClient()
+                ->withoutRedirecting()
+                ->timeout(20)
+                ->accept('image/png, image/jpeg')
+                ->post($this->baseUrl().'/artifacts/image', ['path' => $source]);
+
+            $image = $response->body();
+            $extension = match (@getimagesizefromstring($image)[2] ?? null) {
+                IMAGETYPE_PNG => 'png',
+                IMAGETYPE_JPEG => 'jpg',
+                default => null,
+            };
+            if (!$response->successful() || strlen($image) > 16 * 1024 * 1024 || $extension === null) {
+                throw new RuntimeException('La API no entregó una imagen válida.');
+            }
+
+            $directory = rtrim((string) config('sawopt.results_root'), '/\\').DIRECTORY_SEPARATOR.$analysisId;
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($directory, 0750);
+            $destination = $directory.DIRECTORY_SEPARATOR.hash('sha256', $image).'.'.$extension;
+            if (\Illuminate\Support\Facades\File::put($destination, $image, true) !== strlen($image)) {
+                throw new RuntimeException('No se pudo guardar la imagen del resultado.');
+            }
+            return $destination;
+        } catch (Throwable $exception) {
+            Log::warning('No se pudo copiar una imagen del resultado de SAWOPT.', [
+                'analysis_id' => $analysisId,
+                'type' => get_class($exception),
+            ]);
+            return null;
+        }
+    }
+
     private function httpClient(): PendingRequest
     {
         $http = Http::timeout(
