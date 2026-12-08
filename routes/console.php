@@ -7,7 +7,7 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Artisan::command('sawopt:process {analysis?}', function (\App\Sawopt\Services\ProcessAnalysis $processor) {
+Artisan::command('sawopt:process {analysis?} {--retry-incomplete}', function (\App\Sawopt\Services\ProcessAnalysis $processor) {
     $id = $this->argument('analysis');
     if ($id === null && !config('sawopt.defer_processing')) {
         return 0;
@@ -19,6 +19,24 @@ Artisan::command('sawopt:process {analysis?}', function (\App\Sawopt\Services\Pr
 
     if ($id === null && !$analysis) {
         return 0;
+    }
+
+    if ($this->option('retry-incomplete')) {
+        if ($id === null || !$analysis || $analysis->analysis_mode !== 'truck' ||
+            $analysis->status !== \App\Sawopt\Enums\AnalysisStatus::Completed ||
+            !$analysis->hasValidPhysicalCalibration() ||
+            $analysis->payloadValue('volumen.estado') !== 'incompleto') {
+            $this->error('El reintento requiere un cargamento finalizado con calibración válida y volumen incompleto.');
+            return 1;
+        }
+        $reserved = \App\Sawopt\Models\Analysis::query()->whereKey($analysis->getKey())
+            ->where('status', \App\Sawopt\Enums\AnalysisStatus::Completed->value)
+            ->update(['status' => \App\Sawopt\Enums\AnalysisStatus::Pending->value]);
+        if ($reserved !== 1) {
+            $this->error('El estado del análisis cambió. Revisa el historial.');
+            return 1;
+        }
+        $analysis->refresh();
     }
 
     if (!$analysis || $analysis->status !== \App\Sawopt\Enums\AnalysisStatus::Pending) {
