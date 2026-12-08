@@ -269,7 +269,7 @@
                 <div class="global-recovery volume-card">
 
                     <span>
-                        {{ $physicalExplicitlyInvalid ? 'Volumen estimado' : 'Volumen maderable' }}
+                        {{ ($physicalExplicitlyInvalid || $analysis->calibration_method === 'tire') ? 'Volumen estimado' : 'Volumen maderable' }}
                     </span>
 
                     <strong>
@@ -1200,7 +1200,7 @@
 
                         <i class="bi bi-check-circle me-1"></i>
 
-                        Calibracion fisica valida
+                        {{ $analysis->calibration_method === 'tire' ? 'Escala aproximada por llanta' : 'Calibración física válida' }}
 
                     </strong>
 

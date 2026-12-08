@@ -7,8 +7,19 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Artisan::command('sawopt:process {analysis}', function (\App\Sawopt\Services\ProcessAnalysis $processor) {
-    $analysis = \App\Sawopt\Models\Analysis::find($this->argument('analysis'));
+Artisan::command('sawopt:process {analysis?}', function (\App\Sawopt\Services\ProcessAnalysis $processor) {
+    $id = $this->argument('analysis');
+    if ($id === null && !config('sawopt.defer_processing')) {
+        return 0;
+    }
+
+    $analysis = $id === null
+        ? \App\Sawopt\Models\Analysis::where('status', 'pending')->oldest('id')->first()
+        : \App\Sawopt\Models\Analysis::find($id);
+
+    if ($id === null && !$analysis) {
+        return 0;
+    }
 
     if (!$analysis || $analysis->status !== \App\Sawopt\Enums\AnalysisStatus::Pending) {
         $this->error('Selecciona un análisis pendiente de SAWOPT.');

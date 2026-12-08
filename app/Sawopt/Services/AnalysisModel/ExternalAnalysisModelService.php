@@ -89,6 +89,11 @@ class ExternalAnalysisModelService implements AnalysisModelServiceInterface
                     $request->analysisMode
                 );
 
+            if ($request->analysisMode === 'truck' && $request->tireDiameterPx !== null && $request->tireDiameterM !== null) {
+                $requestBuilder->attach('truck_tire_diameter_px', (string) $request->tireDiameterPx)
+                    ->attach('truck_tire_diameter_m', (string) $request->tireDiameterM);
+            }
+
             if ($request->pixelsPerCm !== null) {
                 $requestBuilder = $requestBuilder->attach(
                     'px_per_cm',

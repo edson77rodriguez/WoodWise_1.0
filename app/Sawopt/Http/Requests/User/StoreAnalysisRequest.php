@@ -119,6 +119,7 @@ class StoreAnalysisRequest extends FormRequest
                 Rule::in(['visual', 'two_point']),
             ],
 
+            'reference_target' => ['nullable', Rule::in(['body', 'tire'])],
             'reference_measurement' => [
                 'nullable',
                 'required_if:calibration_method,two_point',

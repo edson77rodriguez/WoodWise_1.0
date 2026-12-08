@@ -143,7 +143,9 @@ class AnalysisController extends Controller
         'reference_unit' => $calibrationMethod === 'two_point'
             ? $request->validated('reference_unit')
             : null,
-        'calibration_method' => $calibrationMethod,
+        'calibration_method' => $calibrationMethod === 'two_point' && $request->validated('reference_target') === 'tire'
+            ? 'tire'
+            : $calibrationMethod,
         'reference_point_a_x' => $calibrationMethod === 'two_point'
             ? $request->validated('reference_point_a_x')
             : null,

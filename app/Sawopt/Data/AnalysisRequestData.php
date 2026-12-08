@@ -15,6 +15,8 @@ readonly class AnalysisRequestData
         public float $logLengthM,
         public ?float $pixelsPerCm = null,
         public string $analysisMode = 'truck',
+        public ?float $tireDiameterPx = null,
+        public ?float $tireDiameterM = null,
     ) {
     }
 
@@ -42,6 +44,8 @@ readonly class AnalysisRequestData
             logLengthM: (float) $analysis->log_length_m,
 
             pixelsPerCm: self::pixelsPerCm($analysis),
+            tireDiameterPx: $analysis->calibration_method === 'tire' ? (float) $analysis->reference_pixel_distance : null,
+            tireDiameterM: $analysis->calibration_method === 'tire' ? self::distanceCm($analysis) / 100.0 : null,
             analysisMode: (string) ($analysis->analysis_mode ?: 'truck'),
         );
     }
@@ -56,17 +60,20 @@ readonly class AnalysisRequestData
             return null;
         }
 
-        $distanceCm = match ($analysis->reference_unit) {
+        $distanceCm = self::distanceCm($analysis);
+
+        return $distanceCm > 0.0 ? (float) $analysis->reference_pixel_distance / $distanceCm : null;
+    }
+
+    private static function distanceCm(Analysis $analysis): float
+    {
+        return match ($analysis->reference_unit) {
             'm' => (float) $analysis->reference_measurement * 100.0,
             'mm' => (float) $analysis->reference_measurement / 10.0,
             'cm' => (float) $analysis->reference_measurement,
             default => 0.0,
         };
 
-        if ($distanceCm <= 0.0) {
-            return null;
-        }
 
-        return (float) $analysis->reference_pixel_distance / $distanceCm;
     }
 }

@@ -63,9 +63,11 @@ class AnalysisReportDataBuilder
             'analysisDate' => ($analysis->processed_at ?? $analysis->created_at)?->format('d/m/Y H:i'),
             'calibrationMethod' => $calibrationMethod,
             'physicalCalibrationValid' => $physicalCalibrationValid,
-            'calibrationLabel' => $physicalCalibrationValid
+            'calibrationLabel' => $analysis->calibration_method === 'tire' && $physicalCalibrationValid
+                ? 'Escala aproximada por llanta'
+                : ($physicalCalibrationValid
                 ? 'Medición con calibración física'
-                : 'Estimación visual sin calibración física',
+                : 'Estimación visual sin calibración física'),
             'inputFields' => $this->inputFields(
                 $analysis,
                 $payload,

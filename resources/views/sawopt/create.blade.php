@@ -293,9 +293,9 @@
                             <h2 id="reference-heading">Referencia física</h2>
                         </div>
                     </div>
-                    <h3 data-reference-title>Referencia mediante longitud conocida de la carrocería</h3>
-                    <p class="analysis-reference-copy" data-reference-copy>
-                        Es opcional. Si la conoces, mejora la escala métrica: introduce la distancia y marca exactamente dónde comienza y termina. Sin ella el sistema procesa la imagen, pero el volumen físico quedará como N/D.
+                    <h3 >Referencia en la foto del cargamento</h3>
+                    <p class="analysis-reference-copy" >
+                        Para estimar el volumen en m³, marca una distancia conocida en la foto. Puedes usar el diámetro exterior de una llanta visible o el largo de la carrocería.
                     </p>
 
                     <div class="analysis-calibration-choice">
@@ -305,15 +305,23 @@
                         </label>
                         <label>
                             <input type="radio" name="calibration_method" value="two_point" @checked(old('calibration_method') === 'two_point') data-calibration-method>
-                            <span><strong>Usar largo de carrocería</strong><small>Activa la medición entre dos puntos.</small></span>
+                            <span><strong>Usar llanta o carrocería</strong><small>Activa la medición entre dos puntos.</small></span>
                         </label>
                     </div>
 
                     <div data-physical-reference>
+                    <div class="analysis-field mb-3">
+                        <label for="reference_target">Referencia que vas a marcar</label>
+                        <select id="reference_target" name="reference_target" class="form-select">
+                            <option value="body" @selected(old('reference_target', 'body') === 'body')>Largo de la carrocería</option>
+                            <option value="tire" @selected(old('reference_target') === 'tire')>Diámetro exterior de la llanta</option>
+                        </select>
+                        <small>Para la llanta, marca los dos bordes exteriores que atraviesan su centro. Usa 1.00 m solo si ese es el diámetro exterior conocido.</small>
+                    </div>
 
                     <div class="analysis-fields-grid">
                         <div class="analysis-field">
-                            <label for="reference_measurement" data-reference-measurement-label>Longitud medida de la carrocería</label>
+                            <label for="reference_measurement" >Distancia real entre ambos puntos</label>
                             <input
                                 id="reference_measurement"
                                 name="reference_measurement"
@@ -322,7 +330,7 @@
                                 step="0.01"
                                 value="{{ old('reference_measurement') }}"
                                 class="form-control @error('reference_measurement') is-invalid @enderror"
-                                placeholder="Ej. 6.00"
+                                placeholder="Ej. 1.00 m para la llanta"
                                 data-reference-measurement
                                 data-summary-reference-length
                             >
@@ -355,7 +363,7 @@
                     </div>
                     <p class="analysis-reference-warning">
                         <i class="bi bi-exclamation-triangle-fill"></i>
-                        No uses una medida aproximada. La referencia debe encontrarse en el mismo plano visible de las caras de las trozas.
+                        Si la llanta y las caras de las trozas están a distintas distancias de la cámara, el volumen calculado por llanta será aproximado.
                     </p>
                     <button type="button" class="btn btn-outline-forest btn-sm" data-reset-reference disabled>
                         <i class="bi bi-arrow-counterclockwise me-1"></i>Reiniciar puntos
