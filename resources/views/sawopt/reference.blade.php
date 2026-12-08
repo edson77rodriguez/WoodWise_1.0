@@ -14,6 +14,9 @@
                 @endforeach
             </ul>
         @endif
+        @if($analysis->status === \App\Sawopt\Enums\AnalysisStatus::Completed)
+            <p>Al guardar, podrás recalcular este análisis con la misma foto.</p>
+        @endif
         <form method="POST" action="{{ route('sawopt.reference.update', $analysis) }}">
             @csrf
             @method('PATCH')

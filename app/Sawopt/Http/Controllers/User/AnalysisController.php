@@ -189,13 +189,13 @@ class AnalysisController extends Controller
 }
     public function editReference(Analysis $analysis): View
     {
-        abort_unless($analysis->analysis_mode === 'truck' && $analysis->status === AnalysisStatus::Pending, 409);
+        abort_unless($analysis->canUpdateTruckReference(), 409);
         return view('sawopt.reference', compact('analysis'));
     }
 
     public function updateReference(Request $request, Analysis $analysis): RedirectResponse
     {
-        abort_unless($analysis->analysis_mode === 'truck' && $analysis->status === AnalysisStatus::Pending, 409);
+        abort_unless($analysis->canUpdateTruckReference(), 409);
 
         $data = $request->validate([
             'diameter_m' => ['required', 'numeric', 'between:0.1,5'],
@@ -223,8 +223,9 @@ class AnalysisController extends Controller
 
         $updated = Analysis::query()->whereKey($analysis->getKey())
             ->where('analysis_mode', 'truck')
-            ->where('status', AnalysisStatus::Pending->value)
+            ->where('status', $analysis->status->value)
             ->update([
+                'status' => AnalysisStatus::Pending->value,
                 'calibration_method' => 'tire',
                 'reference_measurement' => $data['diameter_m'],
                 'reference_unit' => 'm',
@@ -234,7 +235,7 @@ class AnalysisController extends Controller
                 'reference_point_b_y' => $data['point_b_y'],
                 'reference_pixel_distance' => $distance,
             ]);
-        abort_unless($updated === 1, 409, 'El análisis ya no está pendiente.');
+        abort_unless($updated === 1, 409, 'El análisis cambió de estado. Vuelve a abrirlo desde el historial.');
 
         return redirect()->route('sawopt.index')->with('status', 'Referencia de llanta guardada.');
     }

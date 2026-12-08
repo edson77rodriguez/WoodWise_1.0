@@ -240,6 +240,14 @@ class Analysis extends Model
             && ! $this->hasValidPhysicalCalibration();
     }
 
+    public function canUpdateTruckReference(): bool
+    {
+        return $this->analysis_mode === 'truck' && (
+            $this->status === AnalysisStatus::Pending ||
+            ($this->status === AnalysisStatus::Completed && !$this->hasValidPhysicalCalibration())
+        );
+    }
+
     public function calibrationMode(): ?string
     {
         $mode = $this->payloadValue(

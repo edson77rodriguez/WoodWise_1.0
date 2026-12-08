@@ -23,8 +23,18 @@ class ProcessAnalysis
             return false;
         }
 
+        $hasPreviousResult = is_array($analysis->result_payload)
+            && $analysis->processed_at !== null;
+
         try {
             $result = $this->motor->analyze(AnalysisRequestData::fromAnalysis($analysis));
+            if (!$result->successful && $hasPreviousResult) {
+                $analysis->update([
+                    'status' => AnalysisStatus::Completed,
+                    'error_message' => $result->errorMessage,
+                ]);
+                return false;
+            }
             $analysis->update($result->toAnalysisAttributes() + [
                 'status' => $result->successful ? AnalysisStatus::Completed : AnalysisStatus::Failed,
                 'processed_at' => now(),
@@ -37,7 +47,7 @@ class ProcessAnalysis
                 'type' => get_class($error),
             ]);
             $analysis->update([
-                'status' => AnalysisStatus::Failed,
+                'status' => $hasPreviousResult ? AnalysisStatus::Completed : AnalysisStatus::Failed,
                 'error_message' => 'No fue posible completar el procesamiento de SAWOPT-AI.',
                 'processed_at' => now(),
             ]);

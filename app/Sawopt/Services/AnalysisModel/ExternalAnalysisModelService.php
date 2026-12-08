@@ -497,16 +497,21 @@ class ExternalAnalysisModelService implements AnalysisModelServiceInterface
      */
     private function mirrorArtifacts(array $payload, int $analysisId): array
     {
+        $paths = [data_get($payload, 'archivos.imagen_numerada')];
+        foreach ($payload['trozas'] ?? [] as $troza) {
+            $paths[] = data_get($troza, 'archivos.patron_png');
+        }
+        foreach ($payload['trozas'] ?? [] as $troza) {
+            foreach ($troza['alternativas'] ?? [] as $variant) {
+                $paths[] = data_get($variant, 'patron_png');
+            }
+        }
+        $paths = array_unique(array_filter($paths, fn ($path) => is_string($path) && $path !== ''));
         $copies = [];
-        $transfer = function ($path) use ($analysisId, &$copies): ?string {
-            if (!is_string($path) || $path === '') {
-                return null;
-            }
-            if (!array_key_exists($path, $copies)) {
-                $copies[$path] = $this->downloadArtifact($path, $analysisId);
-            }
-            return $copies[$path];
-        };
+        foreach (array_chunk($paths, 24) as $batch) {
+            $copies += $this->downloadBatch($batch, $analysisId);
+        }
+        $transfer = fn ($path) => is_string($path) ? ($copies[$path] ?? null) : null;
 
         if (isset($payload['archivos']['imagen_numerada'])) {
             $payload['archivos']['imagen_numerada'] = $transfer($payload['archivos']['imagen_numerada']);
@@ -526,39 +531,71 @@ class ExternalAnalysisModelService implements AnalysisModelServiceInterface
         return $payload;
     }
 
-    private function downloadArtifact(string $source, int $analysisId): ?string
+    private function downloadBatch(array $paths, int $analysisId): array
     {
         try {
-            $response = $this->httpClient()
-                ->withoutRedirecting()
-                ->timeout(20)
-                ->accept('image/png, image/jpeg')
-                ->post($this->baseUrl().'/artifacts/image', ['path' => $source]);
+            $response = $this->httpClient()->withoutRedirecting()->timeout(45)
+                ->post($this->baseUrl().'/artifacts/images', ['paths' => $paths]);
 
-            $image = $response->body();
-            $extension = match (@getimagesizefromstring($image)[2] ?? null) {
-                IMAGETYPE_PNG => 'png',
-                IMAGETYPE_JPEG => 'jpg',
-                default => null,
-            };
-            if (!$response->successful() || strlen($image) > 16 * 1024 * 1024 || $extension === null) {
-                throw new RuntimeException('La API no entregó una imagen válida.');
+            if ($response->status() === 413 && count($paths) > 1) {
+                $half = (int) ceil(count($paths) / 2);
+                return $this->downloadBatch(array_slice($paths, 0, $half), $analysisId)
+                    + $this->downloadBatch(array_slice($paths, $half), $analysisId);
             }
 
-            $directory = rtrim((string) config('sawopt.results_root'), '/\\').DIRECTORY_SEPARATOR.$analysisId;
-            \Illuminate\Support\Facades\File::ensureDirectoryExists($directory, 0750);
-            $destination = $directory.DIRECTORY_SEPARATOR.hash('sha256', $image).'.'.$extension;
-            if (\Illuminate\Support\Facades\File::put($destination, $image, true) !== strlen($image)) {
-                throw new RuntimeException('No se pudo guardar la imagen del resultado.');
+            if ($response->status() === 404) {
+                $copies = [];
+                foreach ($paths as $path) {
+                    $image = $this->httpClient()->withoutRedirecting()->timeout(20)
+                        ->post($this->baseUrl().'/artifacts/image', ['path' => $path]);
+                    $copies[$path] = $image->successful() ? $this->saveArtifact($image->body(), $analysisId) : null;
+                }
+                return $copies;
             }
-            return $destination;
+
+            $images = $response->json('images');
+            if (!$response->successful() || !is_array($images) || count($images) !== count($paths)) {
+                throw new RuntimeException('No se recibió un lote válido de imágenes.');
+            }
+
+            $copies = [];
+            foreach ($paths as $index => $path) {
+                $encoded = $images[$index] ?? null;
+                $image = is_string($encoded) ? base64_decode($encoded, true) : false;
+                $copies[$path] = is_string($image) ? $this->saveArtifact($image, $analysisId) : null;
+            }
+            return $copies;
         } catch (Throwable $exception) {
-            Log::warning('No se pudo copiar una imagen del resultado de SAWOPT.', [
+            Log::warning('No se pudieron copiar imágenes del resultado de SAWOPT.', [
                 'analysis_id' => $analysisId,
+                'images' => count($paths),
                 'type' => get_class($exception),
             ]);
+            return [];
+        }
+    }
+
+    private function saveArtifact(string $image, int $analysisId): ?string
+    {
+        if (strlen($image) > 16 * 1024 * 1024) {
             return null;
         }
+        $extension = match (@getimagesizefromstring($image)[2] ?? null) {
+            IMAGETYPE_PNG => 'png',
+            IMAGETYPE_JPEG => 'jpg',
+            default => null,
+        };
+        if ($extension === null) {
+            return null;
+        }
+
+        $directory = rtrim((string) config('sawopt.results_root'), '/\\').DIRECTORY_SEPARATOR.$analysisId;
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($directory, 0750);
+        $destination = $directory.DIRECTORY_SEPARATOR.hash('sha256', $image).'.'.$extension;
+        if (\Illuminate\Support\Facades\File::put($destination, $image, true) !== strlen($image)) {
+            throw new RuntimeException('No se pudo guardar la imagen del resultado.');
+        }
+        return $destination;
     }
 
     private function httpClient(): PendingRequest

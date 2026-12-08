@@ -119,7 +119,7 @@
                         <p class="history-card-calibration"><i class="bi bi-rulers"></i>{{ $analysis->analysisModeLabel() }}</p>
                         <p class="history-card-calibration"><i class="bi bi-geo-alt-fill"></i>{{ $analysis->parcel?->nom_parcela ?? 'Sin parcela (histórico)' }}</p>
                         <div class="history-card-actions">
-                            @if($analysis->analysis_mode === 'truck' && $analysis->status === \App\Sawopt\Enums\AnalysisStatus::Pending)
+                            @if($analysis->canUpdateTruckReference())
                                 <a class="btn btn-outline-forest btn-sm" href="{{ route('sawopt.reference.edit', $analysis) }}">Marcar llanta</a>
                             @endif
                             @include('sawopt.delete-action')
