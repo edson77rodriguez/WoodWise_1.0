@@ -1,6 +1,6 @@
 @extends('layouts.uav')
 
-@section('title', 'SIGMAD · Laboratorio Maestro de Anotación V0.12.7')
+@section('title', 'SIGMAD · Laboratorio Maestro de Anotación V0.12.8')
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('sigmad-campo-assets/vendor/ol.css') }}">
@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-split.css') }}?v=0125a">
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-quality.css') }}?v=0126qa1">
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-geometry-review.css') }}?v=0127a">
+<link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-field-dataset.css') }}?v=0128a">
 @endpush
 
 @section('content')
@@ -18,7 +19,7 @@
   <header class="me-topbar">
     <div class="me-brand">
       <div class="me-mark">S<span>•</span></div>
-      <div><div class="me-kicker">SIGMAD / Inteligencia geoespacial</div><h1>Laboratorio maestro <small>V0.12.7</small></h1></div>
+      <div><div class="me-kicker">SIGMAD / Inteligencia geoespacial</div><h1>Laboratorio maestro <small>V0.12.8</small></h1></div>
     </div>
     <div class="me-topmeta">
       <div class="me-workspace-actions" aria-label="Opciones del espacio de trabajo">
@@ -80,7 +81,7 @@
           <div class="me-brush-actions"><button id="me-brush-undo" type="button" disabled>↶ Deshacer trazo</button><button id="me-brush-redo" type="button" disabled>↷ Rehacer trazo</button></div>
           <p id="me-brush-message" class="me-brush-notice" role="status">Arrastra para pintar; mantén Espacio y arrastra para mover el mapa. Guarda esta copa para persistir el contorno.</p>
         </section>
-        <!-- SIGMAD V0.12.7 · corte no destructivo de una copa (servidor recalcula las dos hijas) -->
+        <!-- SIGMAD V0.12.8 · corte no destructivo de una copa (servidor recalcula las dos hijas) -->
         <section id="me-split-dock" class="me-split-dock" aria-label="División provisional de copa" hidden>
           <div class="me-split-head"><div><strong>✂ Dividir copa</strong><small>Corte con dos puntos · vista previa controlada</small></div><button id="me-split-close" type="button" title="Cancelar división">×</button></div>
           <p class="me-split-intro">Marca dos extremos de una línea que cruce completamente la copa elegida. Se conservan los polígonos originales hasta confirmar.</p>
@@ -99,7 +100,7 @@
           <p id="me-split-message" class="me-split-message" role="status">Selecciona un contorno para comenzar.</p>
         </section>
         <div id="me-map-alert" class="me-map-alert" hidden></div>
-        <!-- SIGMAD QA V0.12.7: panel no destructivo y sin autorización de entrenamiento -->
+        <!-- SIGMAD QA V0.12.8: panel no destructivo y sin autorización de entrenamiento -->
         <section id="me-qa-panel" class="me-qa-panel" aria-label="Auditoría científica de las copas" hidden>
           <div class="me-qa-head"><div><div class="me-kicker">SIGMAD / CONTROL DE CALIDAD</div><h2>Auditoría exploratoria</h2></div><button id="me-qa-close" type="button" aria-label="Cerrar auditoría">×</button></div>
           <p class="me-qa-intro">Prioriza casos para revisión humana. Las alertas de área y envolventes no validan ni descartan árboles.</p>
@@ -150,7 +151,7 @@
         </div>
         <button id="me-brush-reject" class="me-brush-reject" type="button">Rechazar máscara seleccionada</button>
         <p class="me-brush-warning">Rechazar no elimina geometrías ni evidencia. Exige guardar una revisión con motivo.</p>
-        <!-- SIGMAD V0.12.7 — dictamen visual independiente y versionado. -->
+        <!-- SIGMAD V0.12.8 — dictamen visual independiente y versionado. -->
         <section id="me-geometry-review" class="me-gr-panel" aria-label="Revisión geométrica científica">
           <div class="me-gr-head"><div><span class="me-kicker">SIGMAD / DICTAMEN DE GEOMETRÍA</span><h3>Revisión científica controlada</h3></div><span id="me-gr-state" class="me-gr-status">Sin dictamen</span></div>
           <p class="me-gr-intro">Valida <strong>solo la geometría visible</strong> de esta versión. No verifica especie mediante campo ni autoriza su uso en entrenamiento.</p>
@@ -164,6 +165,23 @@
           <details class="me-gr-history"><summary>Historial de dictámenes</summary><div id="me-gr-history">Sin eventos registrados.</div></details>
           <div class="me-gr-exports"><a id="me-gr-export-csv" href="#">Exportar bitácora CSV</a><a id="me-gr-export-geojson" href="#">Descargar geometrías revisadas</a></div>
           <small class="me-gr-disclaimer">Los archivos exportados están marcados como NO aprobados para entrenamiento. Identidad de campo y elegibilidad del dataset requieren verificación adicional.</small>
+        </section>
+        <!-- SIGMAD V0.12.8: auditoría campo–UAV. Solo lectura, sin certificación automática. -->
+        <section id="me-fd-panel" class="me-fd-panel" aria-label="Vinculación científica de campo y copa UAV">
+          <div class="me-fd-head"><div><span class="me-kicker">SIGMAD / CORRESPONDENCIAS</span><h3>Campo ↔ copa UAV</h3></div><span id="me-fd-state" class="me-fd-state" data-kind="neutral">Sin evaluar</span></div>
+          <p class="me-fd-intro">Consulta enlaces <strong>confirmados en SIGMAD Campo</strong> para la misma misión y análisis. Nunca genera coincidencias por proximidad, ID declarado ni GPS.</p>
+          <div class="me-fd-metrics">
+            <div><strong id="me-fd-approved">—</strong><span>Geometrías vigentes</span></div>
+            <div><strong id="me-fd-linked">—</strong><span>Enlaces confirmados</span></div>
+            <div><strong id="me-fd-ready">—</strong><span>Candidatos completos</span></div>
+          </div>
+          <div id="me-fd-details" class="me-fd-details">Selecciona una copa para comprobar si existe una correspondencia documentada.</div>
+          <div id="me-fd-blockers" class="me-fd-blockers" hidden></div>
+          <div id="me-fd-warnings" class="me-fd-warnings" hidden></div>
+          <div class="me-fd-actions"><button id="me-fd-refresh" type="button">↻ Reevaluar vínculos</button><a id="me-fd-field-links" href="#" target="_blank" rel="noopener" hidden>↗ Revisar vínculos en Campo</a></div>
+          <div class="me-fd-exports"><a id="me-fd-export-csv" href="#">↓ Matriz de auditoría CSV</a><a id="me-fd-export-geojson" href="#">↓ GeoJSON de candidatos</a></div>
+          <small class="me-fd-note"><strong>No aprobado para entrenamiento.</strong> El archivo reúne candidatos para evaluación; falta control de incertidumbre, reconciliación de identidad independiente y partición espacial por parcela/sector sin fugas.</small>
+          <p id="me-fd-message" class="me-fd-message" role="status">La elegibilidad se recalcula desde los datos actuales de Campo y las versiones del maestro.</p>
         </section>
         <div class="me-history-head"><h3>Historial de esta copa</h3><button id="me-refresh-history" type="button">Actualizar</button></div><div id="me-history" class="me-history"><p class="me-muted">Sin cambios maestros previos.</p></div>
         <div class="me-science-alert"><strong>Control científico</strong><p>Editar una máscara no equivale a aprobarla. Los estados split requieren reconciliación padre–hijo y las etiquetas de campo deben verificarse.</p></div>
@@ -191,4 +209,5 @@
 <script src="{{ asset('sigmad-master-editor-assets/master-split.js') }}?v=0125a" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-quality.js') }}?v=0126qa1" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-geometry-review.js') }}?v=0127a" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-field-dataset.js') }}?v=0128a" defer></script>
 @endsection

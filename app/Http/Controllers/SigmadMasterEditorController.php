@@ -232,6 +232,10 @@ final class SigmadMasterEditorController extends Controller
             'geometryReviewDecisionUrl' => route('campo.master.geometry.review.decide', ['analysisUuid' => $analysisUuid]),
             'geometryReviewCsvUrl' => route('campo.master.geometry.review.csv', ['analysisUuid' => $analysisUuid]),
             'geometryReviewGeojsonUrl' => route('campo.master.geometry.review.geojson', ['analysisUuid' => $analysisUuid]),
+            'fieldDatasetAuditUrl' => route('campo.master.dataset.audit', ['analysisUuid' => $analysisUuid]),
+            'fieldDatasetCsvUrl' => route('campo.master.dataset.audit.csv', ['analysisUuid' => $analysisUuid]),
+            'fieldDatasetCandidatesUrl' => route('campo.master.dataset.candidates', ['analysisUuid' => $analysisUuid]),
+            'fieldLinksIndexUrl' => \Illuminate\Support\Facades\Route::has('campo.links.index') ? route('campo.links.index') : null,
             'csrf' => csrf_token(),
         ]]);
     }

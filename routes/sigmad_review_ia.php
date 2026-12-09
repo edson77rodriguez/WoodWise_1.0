@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\SigmadMasterWorkspaceController;
 use App\Http\Controllers\SigmadMasterEditorController;
 use App\Http\Controllers\SigmadMasterGeometryReviewController;
+use App\Http\Controllers\SigmadMasterFieldDatasetController;
 
 // Módulo exclusivo para personal Administrador: comprueba rol en CADA operación.
 Route::middleware(['auth'])->prefix('campo/revision-ia')->group(function () {
@@ -48,5 +49,13 @@ Route::get('/master/{analysisUuid}/annotations',[SigmadMasterWorkspaceController
         ->name('campo.master.geometry.review.csv');
     Route::get('/master/{analysisUuid}/geometry-reviews.geojson', [SigmadMasterGeometryReviewController::class, 'exportGeojson'])
         ->name('campo.master.geometry.review.geojson');
+
+    // SIGMAD V0.12.8 — matriz científica solo lectura:  NO autoriza entrenamiento.
+    Route::get('/master/{analysisUuid}/field-dataset/audit', [SigmadMasterFieldDatasetController::class, 'index'])
+        ->name('campo.master.dataset.audit');
+    Route::get('/master/{analysisUuid}/field-dataset/audit.csv', [SigmadMasterFieldDatasetController::class, 'csv'])
+        ->name('campo.master.dataset.audit.csv');
+    Route::get('/master/{analysisUuid}/field-dataset/candidates.geojson', [SigmadMasterFieldDatasetController::class, 'candidates'])
+        ->name('campo.master.dataset.candidates');
 
 });

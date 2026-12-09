@@ -108,6 +108,7 @@
       const body={annotation_uuid:originalId,expected_revision:s.rev,base_sha256:cfg.baseSha,
         decision:action,evidence_type:evidence,reason};
       await api(cfg.geometryReviewDecisionUrl,{method:'POST',body:JSON.stringify(body)});
+      window.dispatchEvent(new CustomEvent('sigmad:master:geometry-reviewed',{detail:{annotation_uuid:originalId}}));
       if(origSeq!==sequence)return;
       clearText();
       await refresh();
