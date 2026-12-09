@@ -3,6 +3,7 @@
 use App\Http\Controllers\SigmadReviewController;
 use App\Http\Controllers\SigmadSamController;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\SigmadMasterWorkspaceController;
 
 // Módulo exclusivo para personal Administrador: comprueba rol en CADA operación.
 Route::middleware(['auth'])->prefix('campo/revision-ia')->group(function () {
@@ -15,4 +16,8 @@ Route::middleware(['auth'])->prefix('campo/revision-ia')->group(function () {
     Route::post('/{mission:uuid}/revisions', [SigmadReviewController::class, 'save'])->name('campo.review.save');
     Route::get('/{mission:uuid}/history', [SigmadReviewController::class, 'history'])->name('campo.review.history');
     Route::get('/{mission:uuid}/revisions/{version}', [SigmadReviewController::class, 'revision'])->whereNumber('version')->name('campo.review.revision');
+    Route::get('/master/{analysisUuid}/workspace',[SigmadMasterWorkspaceController::class, 'index'])->name('campo.review.master.workspace');
+
+Route::get('/master/{analysisUuid}/annotations',[SigmadMasterWorkspaceController::class, 'annotations']
+)->name('campo.review.master.annotations');
 });
