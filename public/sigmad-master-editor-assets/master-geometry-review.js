@@ -101,7 +101,8 @@
     if(reason.length<20){say('Escribe una justificación de al menos 20 caracteres.',true);return;}
     const evidence=$('me-gr-evidence').value;
     const actionLabel=action==='approve'?'aprobar visualmente la geometría':'revocar el dictamen de la geometría';
-    if(!confirm('¿Confirmar '+actionLabel+' de esta versión? No es verificación de campo ni aprobación para entrenamiento.'))return;
+    if(!await window.SIGMAD_MASTER_UX.confirm('¿Confirmar '+actionLabel+' de esta versión? No es verificación de campo ni aprobación para entrenamiento.',{title:'Dictamen científico de geometría',confirmText:action==='approve'?'Aprobar geometría':'Revocar dictamen',danger:action!=='approve'}))return;
+    if(selected()?.id!==s.id||selected()?.rev!==s.rev||s.b.state.dirty)return;
     const originalId=s.id,origSeq=++sequence;
     loading=true;buttons();say('Registrando dictamen…');
     try{

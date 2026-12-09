@@ -14,7 +14,7 @@
     const $ = id => document.getElementById(id);
     const map = state.map;
     const viewport = map.getViewport();
-    let mode = null, previousDrag = [], drawing = null, spacePanning = false;
+    let mode = null, previousDrag = [], drawing = null, spacePanning = false, handMode = false;
     let undo = [], redo = [], historyId = null;
     const MAX_PX = 2048;
     const MAX_VERTICES = 11000; // El backend limita el total a 12 000 vértices.
@@ -51,6 +51,8 @@
         const b = $(id); b.dataset.active = mode===m?'yes':'no';
         b.setAttribute('aria-pressed',String(mode===m));
       }
+      const hand=$('me-brush-hand');
+      if(hand){hand.dataset.active=handMode?'yes':'no';hand.setAttribute('aria-pressed',String(handMode));hand.textContent=handMode?'✎ Volver al pincel':'✋ Mover mapa';}
       const valid = !!state.selected && !state.selectedIsNew;
       $('me-brush-undo').disabled = !valid || !undo.length;
       $('me-brush-redo').disabled = !valid || !redo.length;
@@ -79,6 +81,7 @@
     }
     function setPanDisabled(disable) {
       if(disable) {
+        if(previousDrag.length)return;
         previousDrag = [];
         map.getInteractions().forEach(i=>{
           if(i instanceof ol.interaction.DragPan){previousDrag.push([i,i.getActive()]);i.setActive(false);}
@@ -92,6 +95,7 @@
       if(!mode) return;
       drawing = null;
       spacePanning = false;
+      handMode = false;
       setPanDisabled(false);
       mode=null;
       // No pisar 'new' o 'vertices' cuando el editor ya cambió de herramienta.
@@ -107,6 +111,7 @@
       if(!canEdit())return;
       switchMode('inspect');
       mode=type;
+      handMode=false;
       state.mode=type==='add'?'brush-add':'brush-erase';
       setPanDisabled(true);
       $('me-tool-inspect')?.classList.remove('is-active');
@@ -114,7 +119,7 @@
       viewport.style.cursor='crosshair';
       $('me-brush-dock').hidden=false;
       toolState();
-      say(type==='add'?'Pincel + activo: arrastra para agregar superficie. Espacio + arrastrar mueve el mapa.':'Pincel − activo: arrastra para quitar superficie. Espacio + arrastrar mueve el mapa.');
+      say(type==='add'?'Pincel + activo. Usa «Mover mapa» para navegar, rueda o +/− para zoom.':'Pincel − activo. Usa «Mover mapa» para navegar, rueda o +/− para zoom.');
       msg('Pincel activo. El resultado es provisional hasta Guardar esta copa.');
     }
     function ensureHistory() {
@@ -273,7 +278,7 @@
     }
     function coordinate(event) { return map.getEventCoordinate(event); }
     function onPointerDown(event) {
-      if(!mode||spacePanning||event.button!==0 || drawing) return;
+      if(!mode||spacePanning||handMode||event.button!==0 || drawing) return;
       if(event.target.closest?.('button,input,select,textarea'))return;
       if(!canEdit())return;
       ensureHistory();
@@ -289,7 +294,7 @@
       }catch(err){say(err.message,true);msg('Pincel cancelado: '+err.message,'error');}
     }
     function onPointerMove(event) {
-      if(!mode||spacePanning)return;
+      if(!mode||spacePanning||handMode)return;
       const c=coordinate(event);
       if(inBounds(c))cursor.getGeometry().setCenter(c);
       cursor.getGeometry().setRadius(radius());
@@ -302,9 +307,10 @@
       }
       event.preventDefault();
     }
-    function onPointerUp(event) {
+    async function onPointerUp(event) {
       if(!drawing||drawing.pointerId!==event.pointerId)return;
       const stroke=drawing;drawing=null; clearPreview();
+      try{if(viewport.hasPointerCapture?.(event.pointerId))viewport.releasePointerCapture(event.pointerId);}catch{}
       if(!state.selected || String(state.selected.get('annotation_uuid'))!==String(stroke.id)){
         say('La selección cambió durante el trazo; no se aplicó ningún cambio.',true);return;
       }
@@ -315,9 +321,10 @@
         if(e[0]<full[0]-.001||e[1]<full[1]-.001||e[2]>full[2]+.001||e[3]>full[3]+.001)throw Error('Contorno fuera del límite de análisis.');
         const beforeArea=stroke.before.getArea(),afterArea=next.getArea();
         const changePct=beforeArea>0 ? Math.abs(afterArea-beforeArea)/beforeArea : 0;
-        if(changePct>0.20 && !confirm('Advertencia científica: esta pincelada cambia el área geométrica de la copa en '+(changePct*100).toFixed(1)+'%. ¿Aplicar este cambio provisional?')){
+        if(changePct>0.20 && !await window.SIGMAD_MASTER_UX.confirm('Esta pincelada cambia el área de copa en '+(changePct*100).toFixed(1)+'%. ¿Aplicarla provisionalmente?',{title:'Cambio geométrico significativo',confirmText:'Aplicar trazo'})){
           say('Cambio grande cancelado sin modificar la geometría.');return;
         }
+        if(!state.selected || String(state.selected.get('annotation_uuid'))!==String(stroke.id))return;
         remember(stroke.before);
         state.selected.setGeometry(next);
         if(state.selected.get('review_status')==='pending'){
@@ -332,7 +339,7 @@
     viewport.addEventListener('pointerdown',onPointerDown);
     viewport.addEventListener('pointermove',onPointerMove);
     viewport.addEventListener('pointerup',onPointerUp);
-    viewport.addEventListener('pointercancel',()=>{drawing=null;clearPreview();});
+    viewport.addEventListener('pointercancel',event=>{drawing=null;clearPreview();try{if(viewport.hasPointerCapture?.(event.pointerId))viewport.releasePointerCapture(event.pointerId);}catch{}});
     window.addEventListener('sigmad:master:mode',event=>{
       if(mode && event.detail?.mode && !['brush-add','brush-erase'].includes(event.detail.mode))deactivate(true);
     });
@@ -347,11 +354,36 @@
     });
     document.addEventListener('keyup', event=>{
       if(event.code!=='Space' || !spacePanning) return;
-      spacePanning=false;if(mode){setPanDisabled(true);viewport.style.cursor='crosshair';}
+      spacePanning=false;if(mode){setPanDisabled(!handMode);viewport.style.cursor=handMode?'grab':'crosshair';}
       event.preventDefault();
     });
     window.addEventListener('blur',()=>{
-      if(spacePanning){spacePanning=false;if(mode){setPanDisabled(true);viewport.style.cursor='crosshair';}}
+      if(spacePanning){spacePanning=false;if(mode){setPanDisabled(!handMode);viewport.style.cursor=handMode?'grab':'crosshair';}}
+    });
+    // Alternancia persistente Mano/Pincel sin alterar la selección ni el borrador.
+    function toggleHand(){
+      if(!mode || drawing)return;
+      handMode=!handMode;
+      setPanDisabled(!handMode && !spacePanning);
+      previewLayer.setVisible(!handMode);
+      viewport.style.cursor=handMode?'grab':'crosshair';
+      toolState();
+      say(handMode?'Mano activa: arrastra libremente para mover, usa la rueda o +/− para acercar y alejar.':'Pincel activo: vuelve a arrastrar sobre la copa para corregirla.');
+    }
+    function zoomStep(direction){
+      if(!mode)return;
+      const view=map.getView();
+      const maximum=Math.max(0,(state.viewResolutions?.length||1)-1);
+      const current=Number(view.getZoom()||0);
+      view.animate({zoom:Math.min(maximum,Math.max(0,current+direction)),duration:130});
+    }
+    $('me-brush-hand')?.addEventListener('click',toggleHand);
+    $('me-brush-zoom-in')?.addEventListener('click',()=>zoomStep(1));
+    $('me-brush-zoom-out')?.addEventListener('click',()=>zoomStep(-1));
+    document.addEventListener('keydown',event=>{
+      if(!mode || drawing || event.altKey||event.ctrlKey||event.metaKey || event.repeat || event.key.toLowerCase()!=='h')return;
+      const t=event.target;if(t?.matches?.('input,textarea,select,button')||t?.isContentEditable)return;
+      toggleHand();event.preventDefault();
     });
     $('me-tool-brush-add')?.addEventListener('click',()=>activate('add'));
     $('me-tool-brush-erase')?.addEventListener('click',()=>activate('erase'));
@@ -359,9 +391,10 @@
     $('me-brush-radius')?.addEventListener('input',()=>{radiusLabel();cursor.getGeometry().setRadius(radius());});
     $('me-brush-undo')?.addEventListener('click',()=>restoreFromStack(undo,redo));
     $('me-brush-redo')?.addEventListener('click',()=>restoreFromStack(redo,undo));
-    $('me-brush-reject')?.addEventListener('click',()=>{
+    $('me-brush-reject')?.addEventListener('click',async()=>{
       if(!canEdit())return;
-      if(!confirm('¿Marcar esta máscara como RECHAZADA? La geometría y el historial se conservarán. Deberás indicar un motivo y pulsar «Guardar esta copa».'))return;
+      if(!await window.SIGMAD_MASTER_UX.confirm('¿Marcar esta máscara como RECHAZADA? Se conserva la geometría y su historial. Debes escribir un motivo y pulsar «Guardar esta copa».',{title:'Rechazo provisional',confirmText:'Marcar rechazada',danger:true}))return;
+      if(!canEdit(false))return;
       deactivate();
       $('me-form-status').value='rejected';
       $('me-form-status').dispatchEvent(new Event('change',{bubbles:true}));

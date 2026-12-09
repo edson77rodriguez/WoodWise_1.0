@@ -1,0 +1,48 @@
+/* SIGMAD V0.12.8.3 · Estudio/Fullscreen: avisos que no bloquean la cartografía */
+#me-app .me-ux-toasts{
+  position:absolute;top:74px;right:16px;z-index:2147483600;
+  display:flex;flex-direction:column;align-items:flex-end;gap:8px;
+  width:min(420px,calc(100% - 32px));max-height:min(65vh,520px);
+  pointer-events:none;overflow:visible;
+}
+#me-app.me-studio .me-ux-toasts,#me-app:fullscreen .me-ux-toasts{position:fixed;top:78px;right:20px;}
+#me-app .me-ux-toast{
+  display:flex;align-items:flex-start;gap:10px;padding:12px 12px 12px 13px;
+  width:100%;min-height:44px;max-height:160px;overflow:auto;pointer-events:auto;
+  border:1px solid #bcded4;border-left:4px solid #168c76;border-radius:13px;
+  background:#fcfffe;color:#1a3740;box-shadow:0 14px 38px rgba(15,34,39,.26);
+  font:500 12px/1.55 system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+#me-app .me-ux-toast-error{border-color:#eed2d0;border-left-color:#b54a46;background:#fff9f8;}
+#me-app .me-ux-toast-warning{border-color:#efe0bd;border-left-color:#ba872d;background:#fffcf4;}
+#me-app .me-ux-toast-success{border-color:#b6dcc8;border-left-color:#18845e;background:#f7fffa;}
+#me-app .me-ux-toast-symbol{display:grid;place-items:center;flex-shrink:0;width:22px;height:22px;
+  border-radius:50%;background:#e0f1ec;color:#08725c;font-size:14px;font-weight:850;}
+#me-app .me-ux-toast-error .me-ux-toast-symbol{background:#fce5e2;color:#a53735;}
+#me-app .me-ux-toast-warning .me-ux-toast-symbol{background:#fbefcf;color:#9a6b1b;}
+#me-app .me-ux-toast p{margin:0;white-space:pre-line;flex:1;overflow-wrap:anywhere;}
+#me-app .me-ux-toast button{border:0;background:transparent;color:#657f83;font-size:19px;line-height:1;cursor:pointer;padding:0 2px;}
+#me-app .me-ux-confirm{
+  width:min(480px,calc(100vw - 28px));max-height:min(80vh,580px);padding:0;
+  border:1px solid #cadad8;border-radius:18px;box-shadow:0 30px 90px rgba(8,32,37,.4);
+  background:#fff;color:#183d43;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+#me-app .me-ux-confirm::backdrop{background:rgba(4,25,30,.56);backdrop-filter:blur(3px);}
+#me-app .me-ux-confirm-head{display:flex;align-items:center;gap:13px;padding:21px 22px 8px;}
+#me-app .me-ux-confirm-icon{display:grid;place-items:center;flex:none;width:38px;height:38px;
+  border-radius:12px;background:#eaf6f0;color:#087963;font-size:20px;font-weight:800;}
+#me-app .me-ux-eyebrow{display:block;font-size:10px;letter-spacing:.12em;font-weight:800;color:#609087;}
+#me-app .me-ux-confirm h2{font-size:18px;margin:2px 0 0;line-height:1.3;color:#183d43;}
+#me-app #me-ux-confirm-description{margin:0;padding:10px 23px 17px;font-size:13px;line-height:1.65;color:#45636b;white-space:pre-line;overflow-wrap:anywhere;}
+#me-app .me-ux-confirm-actions{display:flex;justify-content:flex-end;gap:10px;border-top:1px solid #edf0ef;padding:14px 20px 18px;}
+#me-app .me-ux-confirm-actions button{border:1px solid #cfdfdc;border-radius:10px;padding:10px 16px;cursor:pointer;font-size:12px;font-weight:800;background:#f7fbfa;color:#385d61;}
+#me-app .me-ux-confirm-actions #me-ux-accept{background:#087765;border-color:#087765;color:#fff;}
+#me-app .me-ux-confirm-actions #me-ux-accept.me-ux-danger{background:#a23e3a;border-color:#a23e3a;}
+#me-app .me-ux-confirm-actions button:focus-visible,#me-app .me-ux-toast button:focus-visible{outline:3px solid #27ae96;outline-offset:2px;}
+#me-app .me-brush-nav{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;padding:9px 13px 0;border-top:1px solid #e6eeeb;}
+#me-app .me-brush-nav button{border:1px solid #d4e3df;border-radius:9px;background:#f7fcfa;color:#30655f;font-size:11px;font-weight:800;cursor:pointer;padding:9px 10px;min-height:34px;}
+#me-app .me-brush-nav #me-brush-hand[data-active='yes']{background:#087565;border-color:#087565;color:#fff;}
+#me-app .me-brush-nav #me-brush-zoom-in,#me-app .me-brush-nav #me-brush-zoom-out{font-size:17px;padding:4px 12px;}
+#me-app .me-brush-dock{max-width:min(310px,calc(100vw - 24px));}
+#me-app .me-ux-fallback{position:fixed;inset:0;margin:auto;z-index:2147483640;}
+@media(max-width:720px){#me-app .me-ux-toasts,#me-app.me-studio .me-ux-toasts,#me-app:fullscreen .me-ux-toasts{top:95px;right:10px;width:min(360px,calc(100% - 20px));}}

@@ -111,7 +111,8 @@
   if(!active||!proposal||!pendingLine||sending||!canSplit())return;
   const reason=$('me-split-reason').value.trim();
   if(reason.length<12){msg('Escribe al menos 12 caracteres que justifiquen la división.',true);$('me-split-reason').focus();return;}
-  if(!window.confirm('Se conservará la máscara padre como SUSTITUIDA y se crearán dos hijas SIN etiqueta de campo ni aprobación científica. ¿Confirmas esta división?'))return;
+  if(!await window.SIGMAD_MASTER_UX.confirm('Se conservará la máscara padre como SUSTITUIDA y se crearán dos hijas SIN etiqueta de campo ni aprobación científica. ¿Confirmas esta división?',{title:'Confirmar división de copa',confirmText:'Dividir copa'}))return;
+  if(!active||!canSplit(false)||!proposal||!pendingLine)return;
   const original=s.selected;
   const cutUtm=pendingLine.map(p=>p.slice());
   const cutWgs84=cutUtm.map(p=>ol.proj.transform(p,s.crs,'EPSG:4326'));

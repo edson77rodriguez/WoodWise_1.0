@@ -6,6 +6,9 @@
   'use strict';
   const cfg = window.SIGMAD_MASTER_EDITOR_CONFIG;
   const $ = id => document.getElementById(id);
+  const ux = window.SIGMAD_MASTER_UX;
+  const notify = (message,type='warning') => ux?.notify(String(message),type);
+  const ask = (message,opts={}) => ux?.confirm(String(message),opts) ?? Promise.resolve(false);
   if (!cfg) return;
   const colors = {pending:'#9aaab1',edited:'#0a9983',added:'#9876d5',split:'#d9a04a',rejected:'#d46a71',accepted:'#5c9bd3',superseded:'#a9a9a9'};
   const statusNames = {pending:'Pendiente',edited:'Corregida',added:'Añadida',split:'Fusión',rejected:'Rechazada',accepted:'Aceptada',superseded:'Padre sustituido'};
@@ -83,7 +86,11 @@
     if(state.selected)fillForm(state.selected);
     updateMetrics();updateSelection();renderList();
   }
-  function allowLeave(){if(!state.dirty)return true;if(!window.confirm('Esta copa tiene cambios sin guardar. ¿Descartarlos y continuar?'))return false;discardQuiet();return true;}
+  function allowLeave(){
+    if(!state.dirty)return true;
+    notify('Hay cambios sin guardar. Guarda esta copa o utiliza «Descartar» antes de cambiar de selección. No se ha perdido tu borrador.','warning');
+    return false;
+  }
   function updateSelection(){state.modifyCollection.clear();if(state.selected && !state.selectedIsNew && state.mode==='vertices')state.modifyCollection.push(state.selected);state.vector.changed();}
   function selectFeature(feature, focus=false) {
     if(state.selected===feature && (feature!==null || $('me-selected-panel').hidden))return;
@@ -258,34 +265,35 @@
   }
   async function restoreVersion(target){
     const f=state.selected;if(!f||state.selectedIsNew||state.busy)return;
-    if(state.dirty){alert('Descarta o guarda los cambios actuales antes de restaurar.');return;}
-    const reason=$('me-form-reason').value.trim();if(reason.length<8){alert('Escribe un motivo de restauración de al menos ocho caracteres.');$('me-form-reason').focus();return;}
-    if(!confirm('Se creará una NUEVA versión que restaura la versión '+target+'. El historial anterior no se eliminará. ¿Continuar?'))return;
+    if(state.dirty){notify('Descarta o guarda los cambios actuales antes de restaurar.');return;}
+    const reason=$('me-form-reason').value.trim();if(reason.length<8){notify('Escribe un motivo de restauración de al menos ocho caracteres.');$('me-form-reason').focus();return;}
+    if(!await ask('Se creará una NUEVA versión que restaura la versión '+target+'. El historial anterior no se eliminará. ¿Continuar?',{title:'Restaurar versión',confirmText:'Crear revisión de restauración'}))return;
+    if(state.selected!==f||state.dirty)return;
     state.busy=true;try{
       const response=await api(cfg.restoreUrl,{method:'POST',body:JSON.stringify({annotation_uuid:idOf(f),target_revision:target,expected_revision:+f.get('master_revision')||0,base_sha256:cfg.baseSha,reason})});
       const saved=rebuildFeatureFromServer(response.feature);state.selected=null;selectFeature(saved,true);updateStats();renderList();msg('Restauración registrada como versión '+response.revision_no+'.');
-    }catch(e){msg('No se pudo restaurar: '+e.message,'error');alert(e.message);}finally{state.busy=false;}
+    }catch(e){msg('No se pudo restaurar: '+e.message,'error');notify(e.message);}finally{state.busy=false;}
   }
   // V0.12.8.1: retiro lógico. No se envía geometría, no se pierden etiquetas de campo
   // ni se hace un DELETE SQL. Se persiste como nueva revisión de la misma copa.
-  function openDeleteDialog(){
+  async function openDeleteDialog(){
     const f=state.selected;
-    if(!f){alert('Selecciona una copa para eliminarla.');return;}
+    if(!f){notify('Selecciona una copa para eliminarla.');return;}
     if(state.selectedIsNew){
-      if(confirm('¿Descartar esta copa NUEVA que todavía no has guardado?')){
+      if(await ask('¿Descartar esta copa NUEVA que todavía no has guardado?',{title:'Descartar copa sin guardar',confirmText:'Descartar borrador',danger:true}) && state.selected===f){
         discardQuiet();selectFeature(null,false);
       }
       return;
     }
     if(state.busy)return;
     if(state.dirty){
-      alert('Hay modificaciones sin guardar. Guárdalas o descártalas antes de eliminar la copa para evitar perder trabajo.');
+      notify('Hay modificaciones sin guardar. Guárdalas o descártalas antes de eliminar la copa para evitar perder trabajo.');
       return;
     }
     if(state.mode!=='inspect')switchMode('inspect');
     const st=statusOf(f);
     if(st==='superseded'){
-      alert('Este padre ya está archivado por división. Revisa sus copas hijas.');return;
+      notify('Este padre ya está archivado por división. Revisa sus copas hijas.');return;
     }
     if(st==='rejected'){
       msg('Esta copa ya está rechazada. Puedes consultar el historial para restaurarla.');return;
@@ -329,11 +337,12 @@
       msg('Copa '+(saved.get('source_operational_id')||id.slice(-8))+
         ' eliminada de la vista activa y registrada como versión '+reply.revision_no+
         '. Puedes recuperarla desde el filtro Rechazadas y su historial.');
+      notify('Rechazo guardado en el servidor (versión '+reply.revision_no+').','success');
     }catch(error){
       const text='No se pudo eliminar: '+error.message;
       $('me-delete-feedback').textContent=text;
       msg(text,'error');
-      alert('La copa NO se eliminó. '+error.message+'\nLos datos siguen intactos.');
+      notify('La copa NO se eliminó. '+error.message+'\nLos datos siguen intactos.');
     }finally{
       state.busy=false;
       $('me-delete-cancel').disabled=false;
@@ -344,14 +353,14 @@
   async function save(){
     const f=state.selected;if(!f||!state.dirty||state.busy)return;
     const reason=$('me-form-reason').value.trim();
-    if(reason.length<8){alert('Escribe por qué corriges esta copa (mínimo 8 caracteres).');$('me-form-reason').focus();return;}
+    if(reason.length<8){notify('Escribe por qué corriges esta copa (mínimo 8 caracteres).');$('me-form-reason').focus();return;}
     const isNew=state.selectedIsNew;
-    if((isNew||state.modified)&&!geometryInsideMap(f)){alert('La geometría cae fuera de la extensión del ortomosaico. Corrígela antes de guardar.');return;}
-    if(!isNew && f.get('review_status')==='accepted'&&state.modified){alert('Esta copa aparece aceptada históricamente. Revisa su estado antes de editarla.');return;}
+    if((isNew||state.modified)&&!geometryInsideMap(f)){notify('La geometría cae fuera de la extensión del ortomosaico. Corrígela antes de guardar.');return;}
+    if(!isNew && f.get('review_status')==='accepted'&&state.modified){notify('Esta copa aparece aceptada históricamente. Revisa su estado antes de editarla.');return;}
     // Enviar SOLO lo modificado. V67 contiene metadatos históricos que no se
     // deben revalidar, truncar ni sobrescribir cuando se cambia otro campo.
     const attributes=attributesChanged(state.formBaseline,attrs(),isNew);
-    try{validateChangedText(attributes);}catch(error){alert(error.message);return;}
+    try{validateChangedText(attributes);}catch(error){notify(error.message);return;}
     if(!isNew&&!state.modified&&Object.keys(attributes).length===0){
       setDirty(false);msg('No hay cambios nuevos que guardar.');return;
     }
@@ -374,7 +383,8 @@
       msg(statusOf(saved)==='rejected'
         ? 'Rechazo guardado como versión '+response.revision_no+'. Copa oculta del inventario activo; sigue disponible en el filtro Rechazadas.'
         : 'Copa guardada como versión '+response.revision_no+'. El registro NO queda aprobado para entrenamiento.');
-    }catch(e){msg('Error guardando: '+e.message,'error');alert('No se guardó la modificación.\n'+e.message+'\nTus cambios siguen en pantalla.');}
+      notify('Cambios guardados correctamente · versión '+response.revision_no+'.','success');
+    }catch(e){msg('Error guardando: '+e.message,'error');notify('No se guardó la modificación.\n'+e.message+'\nTus cambios siguen en pantalla.');}
     finally{state.busy=false;$('me-save').textContent='Guardar esta copa';setDirty(state.dirty);}
   }
 /* SIGMAD V0.12.4 · INCORPORACIÓN PINCEL */
@@ -384,10 +394,10 @@
     $('me-species-filter').addEventListener('change',applyFilters);
     $('me-clear-filters').addEventListener('click',()=>{$('me-search').value='';$('me-status-filter').value='all';$('me-species-filter').value='all';applyFilters();});
     $('me-tool-inspect').addEventListener('click',()=>switchMode('inspect'));
-    $('me-tool-vertices').addEventListener('click',()=>{if(!state.selected){alert('Selecciona primero una copa.');return;}if(statusOf(state.selected)==='superseded'){alert('La máscara padre fue archivada al dividirse. Edita una hija.');return;}switchMode('vertices');});
+    $('me-tool-vertices').addEventListener('click',()=>{if(!state.selected){notify('Selecciona primero una copa.');return;}if(statusOf(state.selected)==='superseded'){notify('La máscara padre fue archivada al dividirse. Edita una hija.');return;}switchMode('vertices');});
     $('me-tool-new').addEventListener('click',()=>switchMode('new'));
-    $('me-undo').addEventListener('click',()=>{if(state.dirty&&confirm('Descartar el borrador de esta copa?')){discardQuiet();msg('Borrador descartado; no se modificó el historial.');}});
-    $('me-discard').addEventListener('click',()=>{if(state.dirty&&confirm('Descartar cambios no guardados?')){discardQuiet();msg('Cambios locales descartados.');}});
+    $('me-undo').addEventListener('click',async()=>{if(state.dirty&&await ask('¿Descartar el borrador de esta copa?',{title:'Descartar cambios',danger:true,confirmText:'Descartar borrador'})){discardQuiet();msg('Borrador descartado; no se modificó el historial.');}});
+    $('me-discard').addEventListener('click',async()=>{if(state.dirty&&await ask('¿Descartar cambios no guardados?',{title:'Descartar cambios',danger:true,confirmText:'Descartar'})){discardQuiet();msg('Cambios locales descartados.');}});
     $('me-save').addEventListener('click',save);
     $('me-show-rejected').addEventListener('change', event=>{
       state.showRejected=!!event.target.checked;
@@ -414,7 +424,7 @@
     $('me-toggle-labels').addEventListener('click',()=>{state.labels=!state.labels;$('me-toggle-labels').classList.toggle('is-active',state.labels);$('me-toggle-labels').setAttribute('aria-pressed',String(state.labels));state.vector.changed();});
     $('me-toggle-masks').addEventListener('click',()=>{state.masks=!state.masks;$('me-toggle-masks').classList.toggle('is-active',state.masks);$('me-toggle-masks').setAttribute('aria-pressed',String(state.masks));state.vector.setVisible(state.masks);});
     window.addEventListener('beforeunload',evt=>{if(state.dirty){evt.preventDefault();evt.returnValue='';}});
-    document.addEventListener('keydown',evt=>{if(evt.key==='Escape'&&!(evt.target instanceof HTMLInputElement)&&!(evt.target instanceof HTMLTextAreaElement)){switchMode('inspect');}});
+    document.addEventListener('keydown',evt=>{if(evt.key==='Escape'&&!document.querySelector('#me-app dialog[open]')&&!(evt.target instanceof HTMLInputElement)&&!(evt.target instanceof HTMLTextAreaElement)){switchMode('inspect');}});
   }
   async function start(){
     if(!window.ol||!window.proj4)throw new Error('Falta OpenLayers o Proj4. Verifica las bibliotecas locales del editor original.');

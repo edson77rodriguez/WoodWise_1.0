@@ -1,6 +1,6 @@
 @extends('layouts.uav')
 
-@section('title', 'SIGMAD · Laboratorio Maestro de Anotación V0.12.8')
+@section('title', 'SIGMAD · Laboratorio Maestro de Anotación V0.12.8.3')
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('sigmad-campo-assets/vendor/ol.css') }}">
@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-geometry-review.css') }}?v=0127a">
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-field-dataset.css') }}?v=0128a">
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-delete.css') }}?v=0128fix1">
+<link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-workspace-ux.css') }}?v=0128ux3">
 @endpush
 
 @section('content')
@@ -20,7 +21,7 @@
   <header class="me-topbar">
     <div class="me-brand">
       <div class="me-mark">S<span>•</span></div>
-      <div><div class="me-kicker">SIGMAD / Inteligencia geoespacial</div><h1>Laboratorio maestro <small>V0.12.8</small></h1></div>
+      <div><div class="me-kicker">SIGMAD / Inteligencia geoespacial</div><h1>Laboratorio maestro <small>V0.12.8.3</small></h1></div>
     </div>
     <div class="me-topmeta">
       <div class="me-workspace-actions" aria-label="Opciones del espacio de trabajo">
@@ -81,8 +82,13 @@
         <section id="me-brush-dock" class="me-brush-dock" aria-label="Pincel para corrección geométrica" hidden>
           <div class="me-brush-head"><div><strong>Pincel HD · Ajuste de copa</strong><small>Edición local en coordenadas UTM</small></div><button id="me-brush-close" type="button" title="Cerrar pincel" aria-label="Cerrar pincel">×</button></div>
           <div class="me-brush-line"><label for="me-brush-radius">Radio de trazo</label><input id="me-brush-radius" type="range" min="4" max="60" step="1" value="15"><output id="me-brush-radius-text" for="me-brush-radius">0.15 m</output></div>
+          <div class="me-brush-nav" aria-label="Navegación durante la corrección">
+            <button id="me-brush-hand" type="button" aria-pressed="false" data-active="no" title="Alternar entre pintar y arrastrar el mapa sin perder el pincel">✋ Mover mapa</button>
+            <button id="me-brush-zoom-in" type="button" aria-label="Acercar mapa" title="Acercar el mapa">＋</button>
+            <button id="me-brush-zoom-out" type="button" aria-label="Alejar mapa" title="Alejar el mapa">−</button>
+          </div>
           <div class="me-brush-actions"><button id="me-brush-undo" type="button" disabled>↶ Deshacer trazo</button><button id="me-brush-redo" type="button" disabled>↷ Rehacer trazo</button></div>
-          <p id="me-brush-message" class="me-brush-notice" role="status">Arrastra para pintar; mantén Espacio y arrastra para mover el mapa. Guarda esta copa para persistir el contorno.</p>
+          <p id="me-brush-message" class="me-brush-notice" role="status">Pinta arrastrando, o activa «Mover mapa» para navegar. También puedes mantener Espacio y usar la rueda para hacer zoom.</p>
         </section>
         <!-- SIGMAD V0.12.8 · corte no destructivo de una copa (servidor recalcula las dos hijas) -->
         <section id="me-split-dock" class="me-split-dock" aria-label="División provisional de copa" hidden>
@@ -204,7 +210,7 @@
   </dialog>
   <dialog id="me-layout-help-dialog" class="me-layout-dialog" aria-labelledby="me-layout-help-title">
     <div class="me-dialog-head"><div><span class="me-kicker">ESPACIO DE TRABAJO</span><h2 id="me-layout-help-title">Atajos del laboratorio</h2></div><button type="button" id="me-layout-help-close" class="me-dialog-close" aria-label="Cerrar ayuda">✕</button></div>
-    <div class="me-shortcut-list"><div><span>Mapa grande</span><kbd>Alt</kbd> + <kbd>M</kbd></div><div><span>Pantalla completa</span><kbd>Alt</kbd> + <kbd>F</kbd></div><div><span>Explorador</span><kbd>Alt</kbd> + <kbd>1</kbd></div><div><span>Inspector</span><kbd>Alt</kbd> + <kbd>2</kbd></div><div><span>Buscar copa</span><kbd>Alt</kbd> + <kbd>B</kbd></div><div><span>Regresar a selección</span><kbd>Esc</kbd></div></div>
+    <div class="me-shortcut-list"><div><span>Mapa grande</span><kbd>Alt</kbd> + <kbd>M</kbd></div><div><span>Pantalla completa</span><kbd>Alt</kbd> + <kbd>F</kbd></div><div><span>Explorador</span><kbd>Alt</kbd> + <kbd>1</kbd></div><div><span>Inspector</span><kbd>Alt</kbd> + <kbd>2</kbd></div><div><span>Buscar copa</span><kbd>Alt</kbd> + <kbd>B</kbd></div><div><span>Regresar a selección</span><kbd>Esc</kbd></div><div><span>Mover mapa sin salir del pincel</span><kbd>H</kbd> o <kbd>Espacio</kbd> + arrastrar</div></div>
     <p>Arrastra las divisiones laterales para ampliar el mapa. Haz doble clic en una división para recuperar su tamaño estándar.</p>
     <button type="button" id="me-layout-reset" class="me-btn me-btn-secondary">Restablecer distribución</button>
   </dialog>
@@ -215,11 +221,12 @@
 <script src="{{ asset('sigmad-campo-assets/vendor/ol.js') }}" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-split-core.js') }}?v=0125a" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-quality-core.js') }}?v=0126qa1" defer></script>
-<script src="{{ asset('sigmad-master-editor-assets/master-editor.js') }}?v=0128fix2" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-workspace-ux.js') }}?v=0128ux3" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-editor.js') }}?v=0128ux3" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-editor-studio.js') }}?v=0123" defer></script>
-<script src="{{ asset('sigmad-master-editor-assets/master-brush.js') }}?v=0124real1" defer></script>
-<script src="{{ asset('sigmad-master-editor-assets/master-split.js') }}?v=0125a" defer></script>
-<script src="{{ asset('sigmad-master-editor-assets/master-quality.js') }}?v=0126qa1" defer></script>
-<script src="{{ asset('sigmad-master-editor-assets/master-geometry-review.js') }}?v=0127a" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-brush.js') }}?v=0128ux3" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-split.js') }}?v=0128ux3" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-quality.js') }}?v=0128ux3" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-geometry-review.js') }}?v=0128ux3" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-field-dataset.js') }}?v=0128a" defer></script>
 @endsection

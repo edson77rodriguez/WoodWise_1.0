@@ -65,7 +65,7 @@
  function element(name,className,text){const e=document.createElement(name);if(className)e.className=className;if(text!==undefined)e.textContent=String(text);return e;}
  function focusInMap(id){
    const b=getBridge();if(!b){say('Espera a que termine de cargarse el ortomosaico.');return;}
-   if(b.state.dirty&&!confirm('Hay cambios sin guardar. Al cambiar de copa el editor pedirá confirmación. ¿Continuar?'))return;
+   if(b.state.dirty){window.SIGMAD_MASTER_UX.notify('Guarda o descarta primero el borrador actual para abrir otra copa.','warning');return;}
    const f=b.state.featureIndex.get(id);
    if(!f){say('La copa ya no está disponible en esta versión del maestro.');return;}
    if(b.state.mode!=='inspect')b.switchMode('inspect');
