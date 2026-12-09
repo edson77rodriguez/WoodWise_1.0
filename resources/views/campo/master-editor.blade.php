@@ -6,6 +6,7 @@
 <link rel="stylesheet" href="{{ asset('sigmad-campo-assets/vendor/ol.css') }}">
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-editor.css') }}?v=0122">
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-editor-studio.css') }}?v=0123">
+<link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-brush.css') }}?v=0124real1">
 @endpush
 
 @section('content')
@@ -49,7 +50,7 @@
     <main class="me-center">
       <div class="me-map-toolbar">
         <div class="me-toolbar-left">
-          <div class="me-toolgroup"><button id="me-tool-inspect" class="me-tool is-active" type="button" title="Seleccionar copa (Esc)">↗ <span>Seleccionar</span></button><button id="me-tool-vertices" class="me-tool" type="button" title="Modificar vértices de la copa seleccionada">⌁ <span>Vértices</span></button><button id="me-tool-new" class="me-tool" type="button" title="Dibujar una nueva copa">＋ <span>Nueva copa</span></button></div>
+          <div class="me-toolgroup"><button id="me-tool-inspect" class="me-tool is-active" type="button" title="Seleccionar copa (Esc)">↗ <span>Seleccionar</span></button><button id="me-tool-vertices" class="me-tool" type="button" title="Modificar vértices de la copa seleccionada">⌁ <span>Vértices</span></button><button id="me-tool-new" class="me-tool" type="button" title="Dibujar una nueva copa">＋ <span>Nueva copa</span></button><button type="button" id="me-tool-brush-add" class="me-tool me-brush-tool" data-active="no" aria-pressed="false" title="Pincel para añadir copa">✚ <span>Pincel +</span></button><button type="button" id="me-tool-brush-erase" class="me-tool me-brush-tool me-brush-erase" data-active="no" aria-pressed="false" title="Borrar fragmentos de la copa seleccionada">◌ <span>Pincel −</span></button></div>
           <span class="me-toolbar-separator"></span>
           <button id="me-undo" class="me-tool" type="button" disabled title="Deshacer cambios no guardados">↶ <span>Descartar borrador</span></button>
         </div>
@@ -67,6 +68,13 @@
         <div class="me-map-corner me-map-corner-bottom"><span id="me-map-coords">Coordenadas UTM: —</span><span id="me-map-scale">Escala: —</span></div>
         <div class="me-map-tip" id="me-map-tip">Preparando ortomosaico y anotaciones...</div>
         <div class="me-map-legend"><div><i class="me-dot me-dot-gray"></i> Pendiente</div><div><i class="me-dot me-dot-teal"></i> Editada</div><div><i class="me-dot me-dot-purple"></i> Nueva</div><div><i class="me-dot me-dot-amber"></i> Fusión</div><div><i class="me-dot me-dot-red"></i> Rechazada</div></div>
+        <!-- SIGMAD_BRUSH_V0124 · herramientas locales, no guarda automáticamente -->
+        <section id="me-brush-dock" class="me-brush-dock" aria-label="Pincel para corrección geométrica" hidden>
+          <div class="me-brush-head"><div><strong>Pincel HD · Ajuste de copa</strong><small>Edición local en coordenadas UTM</small></div><button id="me-brush-close" type="button" title="Cerrar pincel" aria-label="Cerrar pincel">×</button></div>
+          <div class="me-brush-line"><label for="me-brush-radius">Radio de trazo</label><input id="me-brush-radius" type="range" min="4" max="60" step="1" value="15"><output id="me-brush-radius-text" for="me-brush-radius">0.15 m</output></div>
+          <div class="me-brush-actions"><button id="me-brush-undo" type="button" disabled>↶ Deshacer trazo</button><button id="me-brush-redo" type="button" disabled>↷ Rehacer trazo</button></div>
+          <p id="me-brush-message" class="me-brush-notice" role="status">Arrastra para pintar; mantén Espacio y arrastra para mover el mapa. Guarda esta copa para persistir el contorno.</p>
+        </section>
         <div id="me-map-alert" class="me-map-alert" hidden></div>
         <button id="me-map-open-inspector" class="me-map-open-inspector" type="button">▤ Abrir inspector de copa</button>
       </div>
@@ -93,6 +101,8 @@
           <div class="me-field"><label for="me-form-reason">Motivo del guardado <em>obligatorio</em></label><textarea id="me-form-reason" rows="2" maxlength="1000" placeholder="Qué cambió y por qué (mínimo 8 caracteres)"></textarea></div>
           <div class="me-form-actions"><button id="me-save" class="me-btn me-btn-primary" type="button" disabled>Guardar esta copa</button><button id="me-discard" class="me-btn me-btn-secondary" type="button" disabled>Descartar</button></div>
         </div>
+        <button id="me-brush-reject" class="me-brush-reject" type="button">Rechazar máscara seleccionada</button>
+        <p class="me-brush-warning">Rechazar no elimina geometrías ni evidencia. Exige guardar una revisión con motivo.</p>
         <div class="me-history-head"><h3>Historial de esta copa</h3><button id="me-refresh-history" type="button">Actualizar</button></div><div id="me-history" class="me-history"><p class="me-muted">Sin cambios maestros previos.</p></div>
         <div class="me-science-alert"><strong>Control científico</strong><p>Editar una máscara no equivale a aprobarla. Los estados split requieren reconciliación padre–hijo y las etiquetas de campo deben verificarse.</p></div>
       </div>
@@ -111,6 +121,7 @@
 <script>window.SIGMAD_MASTER_EDITOR_CONFIG = @json($config);</script>
 <script src="{{ asset('sigmad-campo-assets/vendor/proj4.js') }}" defer></script>
 <script src="{{ asset('sigmad-campo-assets/vendor/ol.js') }}" defer></script>
-<script src="{{ asset('sigmad-master-editor-assets/master-editor.js') }}?v=0123" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-editor.js') }}?v=0124real1" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-editor-studio.js') }}?v=0123" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-brush.js') }}?v=0124real1" defer></script>
 @endsection

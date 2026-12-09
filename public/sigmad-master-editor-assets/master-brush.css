@@ -1,0 +1,34 @@
+/* SIGMAD V0.12.4 · Pincel HD con previsualización y control de cambios.
+   Adición aislada a V0.12.3. No añade rutas ni modifica el backend. */
+#me-app .me-brush-dock {
+  position:absolute;z-index:14;left:14px;top:70px;display:flex;flex-direction:column;
+  width:min(282px,calc(100% - 28px));background:rgba(255,255,255,.97);
+  color:#173a42;border:1px solid #d2e4e0;border-radius:14px;
+  box-shadow:0 10px 40px rgba(10,38,39,.22);overflow:hidden;backdrop-filter:blur(12px);
+}
+#me-app .me-brush-head {display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px 8px;background:linear-gradient(110deg,#f1faf7,#fff)}
+#me-app .me-brush-head strong {font-size:12px;display:block;letter-spacing:.015em}
+#me-app .me-brush-head small {display:block;font-size:10px;color:#76918e;margin-top:3px}
+#me-app .me-brush-head button {border:0;background:#e5f0ed;color:#33635b;border-radius:8px;width:28px;height:28px;font-size:17px;cursor:pointer}
+#me-app .me-brush-line {display:flex;align-items:center;gap:9px;padding:9px 13px 0}
+#me-app .me-brush-line label {font-size:11px;color:#476760;font-weight:750;flex-shrink:0}
+#me-app .me-brush-line input {min-width:0;flex:1;accent-color:#087c73;cursor:pointer}
+#me-app .me-brush-line output {font:750 11px ui-monospace,Consolas,monospace;min-width:42px;text-align:right}
+#me-app .me-brush-actions {display:flex;gap:7px;padding:11px 13px}
+#me-app .me-brush-actions button {flex:1;padding:8px 6px;background:#f5f9f8;color:#295d59;border:1px solid #d8e8e3;border-radius:8px;font-size:11px;font-weight:800;cursor:pointer}
+#me-app .me-brush-actions button:disabled {opacity:.45;cursor:not-allowed}
+#me-app .me-brush-notice {margin:0;padding:10px 13px;background:#fcfdfd;border-top:1px solid #e6eeeb;color:#69827f;font-size:10.5px;line-height:1.5}
+#me-app .me-brush-notice[data-error="yes"]{background:#fff4f0;color:#af4337}
+#me-app .me-brush-tool {background:#f5faf8;border-color:#b6d5cb;color:#137968}
+#me-app .me-brush-tool[data-active="yes"]{background:#076b5e;color:#fff;border-color:#076b5e}
+#me-app .me-brush-tool[data-active="yes"]:hover{background:#07584e;color:white}
+#me-app .me-brush-tool.me-brush-erase[data-active="yes"] {background:#aa5642;border-color:#aa5642}
+#me-app .me-brush-tool.me-brush-erase[data-active="yes"]:hover {background:#994632}
+#me-app .me-brush-reject {margin:0 16px 14px;width:calc(100% - 32px);background:#fff7f2;border:1px solid #efcfbe;color:#a44f36;border-radius:8px;padding:10px;font-weight:750;cursor:pointer}
+#me-app .me-brush-reject:hover {background:#ffede4}
+#me-app .me-brush-reject:disabled{opacity:.45;cursor:not-allowed}
+#me-app .me-brush-warning {padding:0 16px 10px;margin:0;font-size:10px;color:#8b8273;line-height:1.5}
+#me-app .me-brush-dock[hidden]{display:none!important}
+#me-app .me-brush-dock button:focus-visible,#me-app .me-brush-tool:focus-visible {outline:3px solid #23b19e;outline-offset:2px}
+@media(max-width:1150px) {#me-app .me-brush-tool span{display:none}}
+@media(max-width:720px) {#me-app .me-brush-dock{top:60px;max-height:58%;overflow:auto}#me-app .me-brush-tool{min-width:34px}}

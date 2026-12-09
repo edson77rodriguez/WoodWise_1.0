@@ -13,7 +13,7 @@
     modified:false, dirty:false, snapshot:null, originalProps:null, featureIndex:new Map(), features:[],
     mode:'inspect', filterStatus:'all', filterSpecies:'all', query:'', labels:false, masks:true,
     maskOpacity:.75, crs:'', extent:[], resolutions:[], format:null, modify:null, draw:null,
-    modifyCollection:null, busy:false, versionedCount:0, invalid:0, outside:0 };
+    modifyCollection:null, busy:false, versionedCount:0, invalid:0, outside:0, geometryEditMethod:null };
 
   const msg = (message, type='info') => {
     $('me-map-tip').textContent = message;
@@ -58,16 +58,18 @@
     const previous=state.featureIndex.get(id);
     if(previous){state.source.removeFeature(previous);state.features=state.features.filter(f=>f!==previous);state.featureIndex.delete(id);}
     addToIndex(fresh);state.source.addFeature(fresh);
+    window.dispatchEvent(new CustomEvent('sigmad:master:feature-replaced', {detail:{annotation_uuid:id}}));
     return fresh;
   }
   function setDirty(value){state.dirty=!!value;$('me-dirty-dot').hidden=!value;$('me-save').disabled=!value||state.busy;$('me-discard').disabled=!value||state.busy;}
-  function clearSnapshot(){state.snapshot=null;state.originalProps=null;state.modified=false;setDirty(false);$('me-form-reason').value='';}
+  function clearSnapshot(){state.snapshot=null;state.originalProps=null;state.modified=false;state.geometryEditMethod=null;setDirty(false);$('me-form-reason').value='';}
   function snapshotOf(feature){return {geometry:feature.getGeometry().clone(),props:{...feature.getProperties()}};}
   function discardQuiet() {
     if(!state.selected||!state.dirty)return;
     if(state.selectedIsNew){state.draftSource.removeFeature(state.selected);state.selected=null;state.selectedIsNew=false;}
     else if(state.snapshot){state.selected.setGeometry(state.snapshot.geometry.clone());}
     clearSnapshot();
+    window.dispatchEvent(new Event('sigmad:master:draft-discarded'));
     if(state.selected)fillForm(state.selected);
     updateMetrics();updateSelection();renderList();
   }
@@ -149,6 +151,7 @@
     if(mode==='new'&&!allowLeave())return;
     if(state.draw){state.map.removeInteraction(state.draw);state.draw=null;}
     state.mode=mode;
+    window.dispatchEvent(new CustomEvent('sigmad:master:mode',{detail:{mode}}));
     for(const [type,id] of [['inspect','me-tool-inspect'],['vertices','me-tool-vertices'],['new','me-tool-new']])$(id).classList.toggle('is-active',mode===type);
     state.modify.setActive(mode==='vertices');updateSelection();
     if(mode==='new'){
@@ -204,6 +207,7 @@
     if((isNew||state.modified)&&!geometryInsideMap(f)){alert('La geometría cae fuera de la extensión del ortomosaico. Corrígela antes de guardar.');return;}
     if(!isNew && f.get('review_status')==='accepted'&&state.modified){alert('Esta copa aparece aceptada históricamente. Revisa su estado antes de editarla.');return;}
     const body={attributes:attrs(),reason,base_sha256:cfg.baseSha};
+    if(state.modified) body.attributes.edit_method=state.geometryEditMethod||'vertices';
     if(isNew){body.geometry=geometryForServer(f);}else{
       body.annotation_uuid=idOf(f);body.expected_revision=+f.get('master_revision')||0;
       if(state.modified)body.geometry=geometryForServer(f);
@@ -219,6 +223,7 @@
     }catch(e){msg('Error guardando: '+e.message,'error');alert('No se guardó la modificación.\n'+e.message+'\nTus cambios siguen en pantalla.');}
     finally{state.busy=false;$('me-save').textContent='Guardar esta copa';setDirty(state.dirty);}
   }
+/* SIGMAD V0.12.4 · INCORPORACIÓN PINCEL */
   function bindControls(){
     $('me-search').addEventListener('input',applyFilters);
     $('me-status-filter').addEventListener('change',applyFilters);
@@ -291,9 +296,9 @@
     window.addEventListener('sigmad:workspace:resize',()=>{if(state.map)state.map.updateSize();});
     state.modifyCollection=new ol.Collection();state.modify=new ol.interaction.Modify({features:state.modifyCollection});state.modify.setActive(false);state.map.addInteraction(state.modify);
     state.modify.on('modifystart',()=>{if(state.selected && !state.snapshot)state.snapshot=snapshotOf(state.selected);});
-    state.modify.on('modifyend',()=>{if(state.selected){state.modified=true;setDirty(true);updateMetrics();if(!geometryInsideMap(state.selected))alertBox('Atención: el contorno sale de la extensión del ortomosaico. Corrige antes de guardar.');else alertBox('');msg('Contorno modificado. Debes guardar para conservar esta versión.');}});
+    state.modify.on('modifyend',()=>{if(state.selected){state.geometryEditMethod=state.geometryEditMethod==='brush_hd'?'manual_mixed':'vertices';state.modified=true;setDirty(true);updateMetrics();if(!geometryInsideMap(state.selected))alertBox('Atención: el contorno sale de la extensión del ortomosaico. Corrige antes de guardar.');else alertBox('');msg('Contorno modificado. Debes guardar para conservar esta versión.');}});
     state.map.on('singleclick',event=>{
-      if(state.mode==='new')return;
+      if(state.mode==='new'||state.mode==='brush-add'||state.mode==='brush-erase')return;
       if(state.mode==='vertices')return;
       const found=state.map.forEachFeatureAtPixel(event.pixel,f=>f,{hitTolerance:5,layerFilter:layer=>layer===state.vector});
       if(found)selectFeature(found,false);
@@ -301,6 +306,9 @@
     state.map.on('pointermove',evt=>{const c=evt.coordinate;if(!c)return;$('me-map-coords').textContent='UTM: '+c[0].toFixed(1)+' E / '+c[1].toFixed(1)+' N';});
     state.map.getView().on('change:resolution',()=>{const r=state.map.getView().getResolution();$('me-map-scale').textContent='Resolución: '+(r*100).toFixed(1)+' cm/píxel de pantalla';});
     tiles.on('tileloaderror',()=>alertBox('Algunas teselas HD no pudieron cargarse; revisa la consola y la ruta de mosaicos.'));
+    // El pincel obtiene acceso limitado al estado sin duplicar el editor ni su persistencia.
+    window.SIGMAD_MASTER_BRUSH_BRIDGE = Object.freeze({state, switchMode, setDirty, updateMetrics, msg, alertBox});
+    window.dispatchEvent(new Event('sigmad:master:brush-bridge'));
     bindControls();renderList();updateStats();state.map.getView().fit(state.extent,{size:state.map.getSize(),padding:[23,23,23,23]});
     $('me-crs').textContent=state.crs;
     if(state.invalid||state.outside)alertBox('Geometrías no representables: '+state.invalid+' · Fuera de la extensión: '+state.outside+'. Valida coordenadas antes de editar.');

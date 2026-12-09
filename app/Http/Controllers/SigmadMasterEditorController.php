@@ -120,7 +120,14 @@ final class SigmadMasterEditorController extends Controller
         }
         if ($geometryChanged && $status === 'pending') $status = 'edited';
         $props['review_status'] = $status;
-        if ($geometryChanged) $props['edit_method'] = 'vertices';
+        if ($geometryChanged) {
+            // Proveniencia explícita: el pincel no debe registrarse como edición por vértices.
+            $method = (string)($incoming['edit_method'] ?? 'vertices');
+            if (!in_array($method, ['vertices', 'brush_hd', 'manual_mixed'], true)) {
+                throw ValidationException::withMessages(['edit_method' => 'Método geométrico no permitido.']);
+            }
+            $props['edit_method'] = $method;
+        }
         // Campo expresamente separado de la aprobación para entrenamiento.
         $props['master_training_approved'] = false;
         return $props;
