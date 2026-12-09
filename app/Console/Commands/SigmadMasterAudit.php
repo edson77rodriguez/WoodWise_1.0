@@ -47,11 +47,7 @@ final class SigmadMasterAudit extends Command
                     'analysis_job_id',
                 ])
                 ->filter(function ($m) use ($analysis, $filters) {
-                    $linked = (string) (
-                        $m->analysis_uuid
-                        ?: $m->analysisJob?->uuid
-                        ?: ''
-                    );
+                    $linked = (string) ($m->analysisJob?->uuid ?? '');
 
                     return strcasecmp($linked, $analysis) === 0
                         && (!$filters || in_array(
