@@ -44,7 +44,6 @@ final class SigmadMasterAudit extends Command
                     'id',
                     'uuid',
                     'title',
-                    'analysis_uuid',
                     'analysis_job_id',
                 ])
                 ->filter(function ($m) use ($analysis, $filters) {
