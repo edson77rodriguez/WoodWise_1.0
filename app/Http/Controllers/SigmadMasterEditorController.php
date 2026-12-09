@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Support\Sigmad\SplitPolygonCut;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -226,6 +227,7 @@ final class SigmadMasterEditorController extends Controller
             'createUrl' => route('campo.master.editor.create', ['analysisUuid' => $analysisUuid]),
             'historyUrl' => route('campo.master.editor.history', ['analysisUuid' => $analysisUuid]),
             'restoreUrl' => route('campo.master.editor.restore', ['analysisUuid' => $analysisUuid]),
+            'splitUrl' => route('campo.master.editor.split', ['analysisUuid' => $analysisUuid]),
             'csrf' => csrf_token(),
         ]]);
     }
@@ -296,6 +298,8 @@ final class SigmadMasterEditorController extends Controller
                     abort(409, 'Esta copa fue editada en otra sesión. Actualiza antes de guardar.');
                 }
                 $current = $head ? json_decode($head->feature_json, true, 512, JSON_THROW_ON_ERROR) : $baseFeature;
+                abort_if(($current['properties']['review_status'] ?? '') === 'superseded', 409,
+                    'La máscara padre fue sustituida en una división. Edita las hijas.');
                 if ($geom !== null) $current['geometry'] = $geom;
                 $current['properties'] = $this->metadata($current, $input['attributes'], false, $geometryChanged);
                 $current['properties']['annotation_uuid'] = $id;
@@ -376,6 +380,158 @@ final class SigmadMasterEditorController extends Controller
             ->header('Cache-Control', 'private, no-store');
     }
 
+    /**
+     * Divide UNA máscara de modo atómico: 1 padre superseded, 2 hijas provisionales.
+     * El servidor recalcula los polígonos con el corte (no confía en geometrías del cliente).
+     */
+    public function split(Request $request, string $analysisUuid)
+    {
+        [$baseFile, $manifest] = $this->base($request, $analysisUuid);
+        abort_if((int)$request->server('CONTENT_LENGTH',0)>10000,413);
+        $input=$request->validate([
+            'annotation_uuid'=>['required','string','max:128'],
+            'expected_revision'=>['required','integer','min:0'],
+            'base_sha256'=>['required','string','size:64'],
+            'cut_utm'=>['required','array','size:2'],
+            'cut_utm.*'=>['required','array','size:2'],
+            'cut_utm.*.*'=>['required','numeric'],
+            'cut_wgs84'=>['required','array','size:2'],
+            'cut_wgs84.*'=>['required','array','size:2'],
+            'cut_wgs84.*.*'=>['required','numeric'],
+            'reason'=>['required','string','min:12','max:1000'],
+        ]);
+        abort_unless(hash_equals($manifest['candidate_sha256'],$input['base_sha256']),409,
+            'El maestro base cambió. Recarga el editor.');
+        $id=$input['annotation_uuid'];
+        $reason=trim($input['reason']);
+        abort_unless(mb_strlen($reason)>=12,422,'Documenta la división (mínimo 12 caracteres).');
+        $baseFeature=$this->baseFeature($baseFile,$id);
+        if($baseFeature===null) {
+            abort_unless(str_starts_with($id,'master:'),404);
+        }
+        $actor=$request->user()?->getKey();
+        try {
+            $result=DB::transaction(function()use($input,$id,$analysisUuid,$baseFeature,$manifest,$reason,$actor) {
+                // Bloqueamos el análisis para serializar incluso la primera edición de un padre
+                // que todavía no cuenta con fila HEAD; no se bloquea una tabla de misiones.
+                $job=DB::table('analysis_jobs')->where('uuid',$analysisUuid)->lockForUpdate()->first();
+                abort_unless($job && $job->status==='completed',409);
+                $head=DB::table('sigmad_master_annotation_heads')
+                    ->where('analysis_uuid',$analysisUuid)
+                    ->where('annotation_uuid',$id)->lockForUpdate()->first();
+                $revision=$head ? (int)$head->revision_no : 0;
+                abort_unless($revision === (int)$input['expected_revision'],409,
+                    'La máscara padre se modificó en otra sesión. Recarga antes de dividir.');
+                abort_if(DB::table('sigmad_master_split_events')
+                    ->where('analysis_uuid',$analysisUuid)
+                    ->where('parent_annotation_uuid',$id)->exists(),409,
+                    'Esta máscara ya fue dividida.');
+                $parent=$head ? json_decode($head->feature_json,true,512,JSON_THROW_ON_ERROR) : $baseFeature;
+                abort_unless(is_array($parent) && is_array($parent['geometry']??null),404,
+                    'No se encontró la geometría padre.');
+                $properties=$parent['properties']??[];
+                abort_unless(($properties['annotation_uuid']??'')===$id,409,
+                    'El identificador del padre no coincide.');
+                $oldStatus=(string)($properties['review_status']??'pending');
+                abort_unless(in_array($oldStatus,['pending','edited','added','split'],true),422,
+                    'No se pueden dividir máscaras rechazadas, aprobadas o sustituidas.');
+                abort_unless(($properties['master_training_approved']??false)!==true,409,
+                    'Esta máscara tiene una aprobación de entrenamiento; revócala primero.');
+                abort_unless(($parent['geometry']['type']??'')==='Polygon'
+                    && is_array($parent['geometry']['coordinates']??null)
+                    && count($parent['geometry']['coordinates'])===1,422,
+                    'Este cortador solo acepta Polygon sencillo, sin huecos.');
+                $ring=$parent['geometry']['coordinates'][0][0]??null;
+                abort_unless(is_array($ring)&&count($ring)>=2 && is_numeric($ring[0]) && is_numeric($ring[1]),422,
+                    'La geometría de origen no es un polígono simple.');
+                $geographic=abs((float)$ring[0])<=180 && abs((float)$ring[1])<=90;
+                $cut=$geographic ? $input['cut_wgs84'] : $input['cut_utm'];
+                try {
+                    $proposal=SplitPolygonCut::split($parent['geometry'],$cut,$geographic);
+                } catch(\InvalidArgumentException $e) {
+                    abort(422,$e->getMessage());
+                }
+                $splitUuid=(string)Str::uuid();
+                $childIds=['master:'.(string)Str::uuid(),'master:'.(string)Str::uuid()];
+                $sha=$manifest['candidate_sha256'];
+                $now=now();
+                $parent['properties']['review_status']='superseded';
+                $parent['properties']['master_training_approved']=false;
+                $parent['properties']['master_split_uuid']=$splitUuid;
+                $parent['properties']['master_split_children']=$childIds;
+                $parent['properties']['master_split_requires_validation']=true;
+                $parent['properties']['master_revision']=$revision+1;
+                $parent['properties']['master_previous_review_status']=$oldStatus;
+                $parent['properties']['master_split_reason']=$reason;
+                if($head) {
+                    DB::table('sigmad_master_annotation_heads')->where('id',$head->id)->update([
+                        'revision_no'=>$revision+1,'feature_json'=>$this->json($parent),
+                        'updated_by'=>$actor,'updated_at'=>$now,
+                    ]);
+                } else {
+                    DB::table('sigmad_master_annotation_heads')->insert([
+                        'analysis_uuid'=>$analysisUuid,'annotation_uuid'=>$id,'revision_no'=>1,
+                        'base_sha256'=>$sha,'feature_json'=>$this->json($parent),
+                        'created_by'=>$actor,'updated_by'=>$actor,
+                        'created_at'=>$now,'updated_at'=>$now,
+                    ]);
+                }
+                $this->writeVersion($analysisUuid,$id,$parent,$revision+1,$sha,'split_parent',$reason,$actor);
+                $children=[];
+                for($i=0;$i<2;$i++) {
+                    $cid=$childIds[$i];
+                    $child=[
+                        'type'=>'Feature','geometry'=>$proposal['geometries'][$i],
+                        'properties'=>[
+                            'annotation_uuid'=>$cid,'source_operational_id'=>null,
+                            'review_status'=>'added','species'=>'ND','visibility'=>'ND',
+                            'boundary_confidence'=>'ND','field_tree_id'=>'',
+                            'note'=>'División provisional de '.$id.'; verificar identidad y especie en campo.',
+                            'edit_method'=>'split_line','master_revision'=>1,
+                            'master_training_approved'=>false,
+                            'master_split_parent_uuid'=>$id,
+                            'master_split_uuid'=>$splitUuid,
+                            'master_split_requires_validation'=>true,
+                            'master_parent_field_tree_id_unverified'=>(string)($properties['field_tree_id']??''),
+                        ],
+                    ];
+                    DB::table('sigmad_master_annotation_heads')->insert([
+                        'analysis_uuid'=>$analysisUuid,'annotation_uuid'=>$cid,'revision_no'=>1,
+                        'base_sha256'=>$sha,'feature_json'=>$this->json($child),
+                        'created_by'=>$actor,'updated_by'=>$actor,'created_at'=>$now,'updated_at'=>$now,
+                    ]);
+                    $this->writeVersion($analysisUuid,$cid,$child,1,$sha,'split_child',$reason,$actor);
+                    $children[]=$child;
+                }
+                DB::table('sigmad_master_split_events')->insert([
+                    'split_uuid'=>$splitUuid,'analysis_uuid'=>$analysisUuid,
+                    'parent_annotation_uuid'=>$id,
+                    'first_child_uuid'=>$childIds[0],'second_child_uuid'=>$childIds[1],
+                    'parent_revision_before'=>$revision,'parent_revision_after'=>$revision+1,
+                    'base_sha256'=>$sha,'cut_native'=>$this->json($cut),
+                    'parent_area_m2'=>round($proposal['parent_area_m2'],4),
+                    'first_child_area_m2'=>round($proposal['child_areas_m2'][0],4),
+                    'second_child_area_m2'=>round($proposal['child_areas_m2'][1],4),
+                    'reason'=>$reason,'actor_id'=>$actor,'created_at'=>$now,
+                ]);
+                return [
+                    'ok'=>true,'split_uuid'=>$splitUuid,'parent'=>$parent,'children'=>$children,
+                    'parent_area_m2'=>$proposal['parent_area_m2'],
+                    'child_areas_m2'=>$proposal['child_areas_m2'],
+                    'relative_area_error'=>$proposal['relative_area_error'],
+                    'training_eligible'=>false,
+                    'message'=>'División guardada como propuesta. Las hijas necesitan verificación independiente.',
+                ];
+            }, 3);
+        } catch(QueryException $e) {
+            if(in_array((string)$e->getCode(),['23000','23505'],true)) {
+                abort(409,'Esta división ya fue registrada desde otra sesión. Recarga SIGMAD.');
+            }
+            throw $e;
+        }
+        return response()->json($result)->header('Cache-Control','private, no-store');
+    }
+
     public function history(Request $request, string $analysisUuid)
     {
         [$file] = $this->base($request, $analysisUuid);
@@ -419,6 +575,10 @@ final class SigmadMasterEditorController extends Controller
             abort_unless($head, 404);
             abort_unless(hash_equals((string) $manifest['candidate_sha256'], (string) $head->base_sha256),
                 409, 'Historial incompatible con esta capa base.');
+            abort_if(DB::table('sigmad_master_split_events')
+                ->where('analysis_uuid',$analysisUuid)
+                ->where('parent_annotation_uuid',$id)->exists(),409,
+                'La máscara padre fue dividida. No restaures el padre sin revertir primero la relación padre-hijas.');
             $now = (int) $head->revision_no;
             abort_unless($now === (int) $input['expected_revision'], 409, 'La copa cambió mientras restaurabas.');
             $target = (int) $input['target_revision'];

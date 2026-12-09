@@ -1,6 +1,6 @@
 @extends('layouts.uav')
 
-@section('title', 'SIGMAD · Laboratorio Maestro de Anotación V0.12.3')
+@section('title', 'SIGMAD · Laboratorio Maestro de Anotación V0.12.5')
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('sigmad-campo-assets/vendor/ol.css') }}">
@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-editor-studio.css') }}?v=0123">
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-brush.css') }}?v=0124real1">
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-editor-zoom.css') }}?v=0124zoom1">
+<link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-split.css') }}?v=0125a">
 @endpush
 
 @section('content')
@@ -15,7 +16,7 @@
   <header class="me-topbar">
     <div class="me-brand">
       <div class="me-mark">S<span>•</span></div>
-      <div><div class="me-kicker">SIGMAD / Inteligencia geoespacial</div><h1>Laboratorio maestro <small>V0.12.3</small></h1></div>
+      <div><div class="me-kicker">SIGMAD / Inteligencia geoespacial</div><h1>Laboratorio maestro <small>V0.12.5</small></h1></div>
     </div>
     <div class="me-topmeta">
       <div class="me-workspace-actions" aria-label="Opciones del espacio de trabajo">
@@ -42,7 +43,7 @@
     <aside class="me-sidebar" aria-label="Explorador de anotaciones">
       <div class="me-section-head"><div><span class="me-kicker">EXPLORAR</span><h2>Copas del análisis</h2></div><span class="me-bubble" id="me-list-count">—</span></div>
       <label class="me-search-wrap"><span aria-hidden="true">⌕</span><input id="me-search" type="search" placeholder="OBJ_075, MAN-0041, Eq10055..." autocomplete="off" aria-label="Buscar anotación"></label>
-      <div class="me-filter-wrap"><select id="me-status-filter" aria-label="Filtrar estado"><option value="all">Todos los estados</option><option value="pending">Pendientes</option><option value="edited">Corregidas</option><option value="added">Añadidas</option><option value="split">Fusiones por revisar</option><option value="rejected">Rechazadas</option><option value="accepted">Aceptadas históricas</option></select><select id="me-species-filter" aria-label="Filtrar especie"><option value="all">Todas las especies</option><option value="PL">Pinus lawsonii</option><option value="QR">Quercus rugosa</option><option value="O">Otra</option><option value="ND">No determinada</option></select></div>
+      <div class="me-filter-wrap"><select id="me-status-filter" aria-label="Filtrar estado"><option value="all">Todos los estados</option><option value="pending">Pendientes</option><option value="edited">Corregidas</option><option value="added">Añadidas</option><option value="split">Fusiones por revisar</option><option value="rejected">Rechazadas</option><option value="accepted">Aceptadas históricas</option><option value="superseded">Padres sustituidos</option></select><select id="me-species-filter" aria-label="Filtrar especie"><option value="all">Todas las especies</option><option value="PL">Pinus lawsonii</option><option value="QR">Quercus rugosa</option><option value="O">Otra</option><option value="ND">No determinada</option></select></div>
       <div class="me-list-toolbar"><span id="me-visible-label">Cargando...</span><button id="me-clear-filters" type="button">Restablecer</button></div>
       <div class="me-crown-list" id="me-crown-list" role="list" aria-label="Lista de copas"></div>
       <div class="me-sidebar-foot"><span class="me-dot me-dot-teal"></span> Selecciona una copa para editar sus vértices o atributos. <strong>Guardar no aprueba.</strong></div>
@@ -51,7 +52,7 @@
     <main class="me-center">
       <div class="me-map-toolbar">
         <div class="me-toolbar-left">
-          <div class="me-toolgroup"><button id="me-tool-inspect" class="me-tool is-active" type="button" title="Seleccionar copa (Esc)">↗ <span>Seleccionar</span></button><button id="me-tool-vertices" class="me-tool" type="button" title="Modificar vértices de la copa seleccionada">⌁ <span>Vértices</span></button><button id="me-tool-new" class="me-tool" type="button" title="Dibujar una nueva copa">＋ <span>Nueva copa</span></button><button type="button" id="me-tool-brush-add" class="me-tool me-brush-tool" data-active="no" aria-pressed="false" title="Pincel para añadir copa">✚ <span>Pincel +</span></button><button type="button" id="me-tool-brush-erase" class="me-tool me-brush-tool me-brush-erase" data-active="no" aria-pressed="false" title="Borrar fragmentos de la copa seleccionada">◌ <span>Pincel −</span></button></div>
+          <div class="me-toolgroup"><button id="me-tool-inspect" class="me-tool is-active" type="button" title="Seleccionar copa (Esc)">↗ <span>Seleccionar</span></button><button id="me-tool-vertices" class="me-tool" type="button" title="Modificar vértices de la copa seleccionada">⌁ <span>Vértices</span></button><button id="me-tool-new" class="me-tool" type="button" title="Dibujar una nueva copa">＋ <span>Nueva copa</span></button><button type="button" id="me-tool-split" class="me-tool" aria-pressed="false" title="Dividir una copa con una línea de dos puntos">✂ <span>Dividir copa</span></button><button type="button" id="me-tool-brush-add" class="me-tool me-brush-tool" data-active="no" aria-pressed="false" title="Pincel para añadir copa">✚ <span>Pincel +</span></button><button type="button" id="me-tool-brush-erase" class="me-tool me-brush-tool me-brush-erase" data-active="no" aria-pressed="false" title="Borrar fragmentos de la copa seleccionada">◌ <span>Pincel −</span></button></div>
           <span class="me-toolbar-separator"></span>
           <button id="me-undo" class="me-tool" type="button" disabled title="Deshacer cambios no guardados">↶ <span>Descartar borrador</span></button>
         </div>
@@ -76,6 +77,24 @@
           <div class="me-brush-actions"><button id="me-brush-undo" type="button" disabled>↶ Deshacer trazo</button><button id="me-brush-redo" type="button" disabled>↷ Rehacer trazo</button></div>
           <p id="me-brush-message" class="me-brush-notice" role="status">Arrastra para pintar; mantén Espacio y arrastra para mover el mapa. Guarda esta copa para persistir el contorno.</p>
         </section>
+        <!-- SIGMAD V0.12.5 · corte no destructivo de una copa (servidor recalcula las dos hijas) -->
+        <section id="me-split-dock" class="me-split-dock" aria-label="División provisional de copa" hidden>
+          <div class="me-split-head"><div><strong>✂ Dividir copa</strong><small>Corte con dos puntos · vista previa controlada</small></div><button id="me-split-close" type="button" title="Cancelar división">×</button></div>
+          <p class="me-split-intro">Marca dos extremos de una línea que cruce completamente la copa elegida. Se conservan los polígonos originales hasta confirmar.</p>
+          <div id="me-split-preview" hidden>
+            <div class="me-split-metrics">
+              <div class="me-split-metric"><span>PADRE</span><strong id="me-split-parent-area">—</strong></div>
+              <div class="me-split-metric"><span>HIJA A · PROVISIONAL</span><strong id="me-split-first-area">—</strong></div>
+              <div class="me-split-metric"><span>HIJA B · PROVISIONAL</span><strong id="me-split-second-area">—</strong></div>
+              <div class="me-split-metric"><span>ERROR DE ÁREA*</span><strong id="me-split-error-area">—</strong></div>
+            </div>
+            <label class="me-split-label" for="me-split-reason">Justificación técnica de la división</label>
+            <textarea id="me-split-reason" maxlength="1000" placeholder="Ej. Dos ápices visibles, contorno original fusionado; delimitación aproximada por sombra..."></textarea>
+            <div class="me-split-alert">La máscara padre queda archivada, no eliminada. Las dos hijas reciben nuevos UUID y NO heredan automáticamente especie, identificación de campo ni aprobación científica. *El error mide conservación algebraica, no exactitud contra campo.</div>
+          </div>
+          <div class="me-split-actions"><button id="me-split-redraw" type="button">↶ Nuevo corte</button><button id="me-split-confirm" type="button" disabled>Confirmar división</button></div>
+          <p id="me-split-message" class="me-split-message" role="status">Selecciona un contorno para comenzar.</p>
+        </section>
         <div id="me-map-alert" class="me-map-alert" hidden></div>
         <button id="me-map-open-inspector" class="me-map-open-inspector" type="button">▤ Abrir inspector de copa</button>
       </div>
@@ -94,7 +113,7 @@
         <div class="me-selected-identity"><div><span class="me-kicker">IDENTIFICADOR OPERATIVO</span><h3 id="me-selected-id">—</h3><p id="me-selected-uuid">—</p></div><span id="me-selected-badge" class="me-pill">—</span></div>
         <div class="me-metrics"><div><span>ÁREA DE COPA</span><strong id="me-area">—</strong><small>m² geométricos</small></div><div><span>DIÁMETRO EQ.</span><strong id="me-diameter">—</strong><small>m · circular</small></div></div>
         <div class="me-form">
-          <div class="me-field"><label for="me-form-status">Estado de revisión</label><select id="me-form-status"><option value="pending">Pendiente</option><option value="edited">Contorno corregido</option><option value="added">Copa añadida</option><option value="split">Fusión por verificar</option><option value="rejected">Rechazada</option><option value="accepted">Aceptada (histórica)</option></select></div>
+          <div class="me-field"><label for="me-form-status">Estado de revisión</label><select id="me-form-status"><option value="pending">Pendiente</option><option value="edited">Contorno corregido</option><option value="added">Copa añadida</option><option value="split">Fusión por verificar</option><option value="rejected">Rechazada</option><option value="accepted">Aceptada (histórica)</option><option value="superseded">Padre sustituido</option></select></div>
           <div class="me-form-two"><div class="me-field"><label for="me-form-species">Especie estimada</label><select id="me-form-species"><option value="ND">No determinada</option><option value="PL">Pinus lawsonii</option><option value="QR">Quercus rugosa</option><option value="O">Otra</option></select></div><div class="me-field"><label for="me-form-visibility">Visibilidad</label><select id="me-form-visibility"><option value="ND">Sin evaluar</option><option value="F">Fácil</option><option value="M">Moderada</option><option value="D">Difícil</option><option value="MD">Muy difícil</option></select></div></div>
           <div class="me-field"><label for="me-form-confidence">Confianza en contorno</label><select id="me-form-confidence"><option value="ND">No determinada</option><option value="alta">Alta</option><option value="media">Media</option><option value="baja">Baja</option></select></div>
           <div class="me-field"><label for="me-form-tree">Identificador declarado en campo</label><input id="me-form-tree" maxlength="80" placeholder="Ej. E10055, MAN-0041"><small>No implica correspondencia verificada con el árbol medido.</small></div>
@@ -122,7 +141,9 @@
 <script>window.SIGMAD_MASTER_EDITOR_CONFIG = @json($config);</script>
 <script src="{{ asset('sigmad-campo-assets/vendor/proj4.js') }}" defer></script>
 <script src="{{ asset('sigmad-campo-assets/vendor/ol.js') }}" defer></script>
-<script src="{{ asset('sigmad-master-editor-assets/master-editor.js') }}?v=0124zoom1" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-split-core.js') }}?v=0125a" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-editor.js') }}?v=0125a" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-editor-studio.js') }}?v=0123" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-brush.js') }}?v=0124real1" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-split.js') }}?v=0125a" defer></script>
 @endsection

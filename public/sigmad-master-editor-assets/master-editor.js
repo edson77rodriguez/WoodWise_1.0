@@ -7,8 +7,8 @@
   const cfg = window.SIGMAD_MASTER_EDITOR_CONFIG;
   const $ = id => document.getElementById(id);
   if (!cfg) return;
-  const colors = {pending:'#9aaab1',edited:'#0a9983',added:'#9876d5',split:'#d9a04a',rejected:'#d46a71',accepted:'#5c9bd3'};
-  const statusNames = {pending:'Pendiente',edited:'Corregida',added:'Añadida',split:'Fusión',rejected:'Rechazada',accepted:'Aceptada'};
+  const colors = {pending:'#9aaab1',edited:'#0a9983',added:'#9876d5',split:'#d9a04a',rejected:'#d46a71',accepted:'#5c9bd3',superseded:'#a9a9a9'};
+  const statusNames = {pending:'Pendiente',edited:'Corregida',added:'Añadida',split:'Fusión',rejected:'Rechazada',accepted:'Aceptada',superseded:'Padre sustituido'};
   const state = { map:null, vector:null, source:null, draftSource:null, selected:null, selectedIsNew:false,
     modified:false, dirty:false, snapshot:null, originalProps:null, featureIndex:new Map(), features:[],
     mode:'inspect', filterStatus:'all', filterSpecies:'all', query:'', labels:false, masks:true,
@@ -47,7 +47,12 @@
     return feature;
   }
   function idOf(f){return String(f?.get('annotation_uuid')||'');}
-  function labelOf(f){return String(f?.get('source_operational_id')||f?.get('operational_id')||'NUEVA COPA');}
+  function labelOf(f){
+    const original=String(f?.get('source_operational_id')||f?.get('operational_id')||'');
+    if(f?.get('review_status')==='superseded')return (original||'PADRE')+' · ARCHIVADA';
+    if(f?.get('master_split_parent_uuid'))return 'HIJA · '+idOf(f).slice(-8);
+    return original||'NUEVA COPA';
+  }
   function statusOf(f){return String(f?.get('review_status')||'pending');}
   function filtered(f){return (state.filterStatus==='all'||state.filterStatus===statusOf(f)) && (state.filterSpecies==='all'||state.filterSpecies===(f.get('species')||'ND')) && (!state.query||[labelOf(f),f.get('annotation_uuid'),f.get('field_tree_id')].some(v=>String(v||'').toLowerCase().includes(state.query)));}
   function addToIndex(feature){const id=idOf(feature);if(!id)throw Error('Anotación sin UUID'); if(state.featureIndex.has(id))throw Error('UUID duplicado '+id);state.featureIndex.set(id,feature);state.features.push(feature);}
@@ -116,6 +121,10 @@
     $('me-selected-uuid').textContent=idOf(f)||'Nueva copa pendiente de guardar';
     $('me-selected-badge').textContent=statusNames[statusOf(f)]||statusOf(f);
     $('me-form-status').value=statusOf(f);
+    const archived=statusOf(f)==='superseded';
+    for(const id of ['me-form-status','me-form-species','me-form-visibility','me-form-confidence','me-form-tree','me-form-note']) $(id).disabled=archived;
+    $('me-brush-reject').disabled=archived;
+    $('me-save').disabled=archived;
     $('me-form-species').value=p.species||'ND';
     $('me-form-visibility').value=p.visibility||'ND';
     $('me-form-confidence').value=p.boundary_confidence||'ND';
@@ -190,6 +199,7 @@
   async function refreshHistory(){
     const area=$('me-history');area.replaceChildren();if(!state.selected||state.selectedIsNew){area.textContent='Copa nueva sin historial persistente.';return;}
     const id=idOf(state.selected);
+    const isArchived=statusOf(state.selected)==='superseded';
     const u=new URL(cfg.historyUrl,window.location.origin);u.searchParams.set('annotation_uuid',id);
     try{
       const h=await api(u.href);
@@ -199,12 +209,13 @@
         const row=document.createElement('div');row.className='me-history-row';
         const div=document.createElement('div');const b=document.createElement('b');b.textContent='Versión '+v.revision_no+' · '+(v.operation||'edición');
         const small=document.createElement('small');small.textContent=(v.reason||'')+' · '+(v.created_at||'');div.append(b,small);row.appendChild(div);
-        if(+v.revision_no<(+state.selected.get('master_revision')||0)){
+        if(!isArchived && +v.revision_no<(+state.selected.get('master_revision')||0)){
           const btn=document.createElement('button');btn.type='button';btn.textContent='Restaurar';btn.addEventListener('click',()=>restoreVersion(+v.revision_no));row.appendChild(btn);
         }
         area.appendChild(row);
       }
-      if(h.base_available){const row=document.createElement('div');row.className='me-history-row';const b=document.createElement('b');b.textContent='Versión 0 · Maestro V67';row.appendChild(b);const btn=document.createElement('button');btn.type='button';btn.textContent='Restaurar base';btn.addEventListener('click',()=>restoreVersion(0));row.appendChild(btn);area.appendChild(row);}
+      if(isArchived){const p=document.createElement('p');p.className='me-muted';p.textContent='Padre archivado por división: no se puede restaurar aisladamente sin duplicar las hijas.';area.appendChild(p);}
+      if(h.base_available && !isArchived){const row=document.createElement('div');row.className='me-history-row';const b=document.createElement('b');b.textContent='Versión 0 · Maestro V67';row.appendChild(b);const btn=document.createElement('button');btn.type='button';btn.textContent='Restaurar base';btn.addEventListener('click',()=>restoreVersion(0));row.appendChild(btn);area.appendChild(row);}
     }catch(e){area.textContent='No fue posible recuperar el historial: '+e.message;}
   }
   async function restoreVersion(target){
@@ -248,7 +259,7 @@
     $('me-species-filter').addEventListener('change',applyFilters);
     $('me-clear-filters').addEventListener('click',()=>{$('me-search').value='';$('me-status-filter').value='all';$('me-species-filter').value='all';applyFilters();});
     $('me-tool-inspect').addEventListener('click',()=>switchMode('inspect'));
-    $('me-tool-vertices').addEventListener('click',()=>{if(!state.selected){alert('Selecciona primero una copa.');return;}switchMode('vertices');});
+    $('me-tool-vertices').addEventListener('click',()=>{if(!state.selected){alert('Selecciona primero una copa.');return;}if(statusOf(state.selected)==='superseded'){alert('La máscara padre fue archivada al dividirse. Edita una hija.');return;}switchMode('vertices');});
     $('me-tool-new').addEventListener('click',()=>switchMode('new'));
     $('me-undo').addEventListener('click',()=>{if(state.dirty&&confirm('Descartar el borrador de esta copa?')){discardQuiet();msg('Borrador descartado; no se modificó el historial.');}});
     $('me-discard').addEventListener('click',()=>{if(state.dirty&&confirm('Descartar cambios no guardados?')){discardQuiet();msg('Cambios locales descartados.');}});
@@ -303,6 +314,8 @@
     function styleFor(f,resolution){
       if(!state.masks)return null;
       const st=statusOf(f);if(!filtered(f))return null;
+      // Padre sustituido: visible en historial/lista, pero NO se superpone a las dos hijas.
+      if(st==='superseded' && state.filterStatus!=='superseded' && f!==state.selected)return null;
       const chosen=f===state.selected;
       const color=chosen?'#ffd05b':colors[st]||colors.pending;
       const text=state.labels&&resolution<1.3?labelOf(f):'';
@@ -324,7 +337,7 @@
     state.modify.on('modifystart',()=>{if(state.selected && !state.snapshot)state.snapshot=snapshotOf(state.selected);});
     state.modify.on('modifyend',()=>{if(state.selected){state.geometryEditMethod=state.geometryEditMethod==='brush_hd'?'manual_mixed':'vertices';state.modified=true;setDirty(true);updateMetrics();if(!geometryInsideMap(state.selected))alertBox('Atención: el contorno sale de la extensión del ortomosaico. Corrige antes de guardar.');else alertBox('');msg('Contorno modificado. Debes guardar para conservar esta versión.');}});
     state.map.on('singleclick',event=>{
-      if(state.mode==='new'||state.mode==='brush-add'||state.mode==='brush-erase')return;
+      if(state.mode==='new'||state.mode==='brush-add'||state.mode==='brush-erase'||state.mode==='split')return;
       if(state.mode==='vertices')return;
       const found=state.map.forEachFeatureAtPixel(event.pixel,f=>f,{hitTolerance:5,layerFilter:layer=>layer===state.vector});
       if(found)selectFeature(found,false);
@@ -344,7 +357,18 @@
     });
     tiles.on('tileloaderror',()=>alertBox('Algunas teselas HD no pudieron cargarse; revisa la consola y la ruta de mosaicos.'));
     // El pincel obtiene acceso limitado al estado sin duplicar el editor ni su persistencia.
-    window.SIGMAD_MASTER_BRUSH_BRIDGE = Object.freeze({state, switchMode, setDirty, updateMetrics, msg, alertBox});
+    function applySplitResult(response){
+      // El servidor ya guardó padre e hijas dentro de una misma transacción.
+      // Actualizamos la escena sin sobrescribir historial o reiniciar la vista.
+      state.selected=null;state.selectedIsNew=false;clearSnapshot();
+      rebuildFeatureFromServer(response.parent);
+      const daughters=response.children.map(raw=>rebuildFeatureFromServer(raw));
+      $('me-search').value='';$('me-status-filter').value='all';$('me-species-filter').value='all';
+      state.query='';state.filterStatus='all';state.filterSpecies='all';
+      selectFeature(daughters[0],true);
+      updateStats();renderList();state.vector.changed();
+    }
+    window.SIGMAD_MASTER_BRUSH_BRIDGE = Object.freeze({state, switchMode, setDirty, updateMetrics, msg, alertBox, api, applySplitResult});
     window.dispatchEvent(new Event('sigmad:master:brush-bridge'));
     bindControls();renderList();updateStats();state.map.getView().fit(state.extent,{size:state.map.getSize(),padding:[23,23,23,23]});
     state.map.getView().dispatchEvent('change:resolution');

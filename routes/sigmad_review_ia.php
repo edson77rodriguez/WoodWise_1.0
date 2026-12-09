@@ -34,5 +34,7 @@ Route::get('/master/{analysisUuid}/annotations',[SigmadMasterWorkspaceController
         ->name('campo.master.editor.history');
     Route::post('/master/{analysisUuid}/annotation/restore', [SigmadMasterEditorController::class, 'restore'])
         ->name('campo.master.editor.restore');
+    Route::post('/master/{analysisUuid}/annotation/split', [SigmadMasterEditorController::class, 'split'])
+        ->name('campo.master.editor.split');
 
 });
