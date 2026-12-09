@@ -91,5 +91,5 @@
 <script>window.SIGMAD_MASTER_EDITOR_CONFIG = @json($config);</script>
 <script src="{{ asset('sigmad-campo-assets/vendor/proj4.js') }}" defer></script>
 <script src="{{ asset('sigmad-campo-assets/vendor/ol.js') }}" defer></script>
-<script src="{{ asset('sigmad-master-editor-assets/master-editor.js') }}?v=0122" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-editor.js') }}?v=0122fix1" defer></script>
 @endsection

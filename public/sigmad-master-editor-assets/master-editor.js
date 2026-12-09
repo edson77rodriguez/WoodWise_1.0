@@ -200,8 +200,8 @@
     const f=state.selected;if(!f||!state.dirty||state.busy)return;
     const reason=$('me-form-reason').value.trim();
     if(reason.length<8){alert('Escribe por qué corriges esta copa (mínimo 8 caracteres).');$('me-form-reason').focus();return;}
-    if((isNew||state.modified)&&!geometryInsideMap(f)){alert('La geometría cae fuera de la extensión del ortomosaico. Corrígela antes de guardar.');return;}
     const isNew=state.selectedIsNew;
+    if((isNew||state.modified)&&!geometryInsideMap(f)){alert('La geometría cae fuera de la extensión del ortomosaico. Corrígela antes de guardar.');return;}
     if(!isNew && f.get('review_status')==='accepted'&&state.modified){alert('Esta copa aparece aceptada históricamente. Revisa su estado antes de editarla.');return;}
     const body={attributes:attrs(),reason,base_sha256:cfg.baseSha};
     if(isNew){body.geometry=geometryForServer(f);}else{
@@ -261,7 +261,13 @@
     const tiles=new ol.source.XYZ({url:cfg.tileTemplate,projection,tileGrid:grid,wrapX:false,transition:0});
     state.source=new ol.source.Vector();state.draftSource=new ol.source.Vector();
     for(const raw of base.features){try{const feature=featureFromRaw(raw);addToIndex(feature);if(!ol.extent.intersects(feature.getGeometry().getExtent(),state.extent))state.outside++;}catch(e){state.invalid++;console.warn('Máscara base inválida',raw?.properties?.annotation_uuid,e);}}
+    // FIX V0.12.2-P1: indexar no agrega geometrías al origen cartográfico.
+    // Primero insertar las máscaras base, y luego sustituirlas con las versiones guardadas.
+    state.source.addFeatures(state.features);
     for(const change of changes.changes||[]){try{rebuildFeatureFromServer(change.feature);}catch(e){state.invalid++;console.warn('Revisión no representable',change.annotation_uuid,e);}}
+    if(state.source.getFeatures().length!==state.features.length){
+      throw new Error('El origen vectorial no coincide con las anotaciones cargadas.');
+    }
     const styles=new Map();
     function styleFor(f,resolution){
       if(!state.masks)return null;
