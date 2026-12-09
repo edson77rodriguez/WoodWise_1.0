@@ -319,3 +319,5 @@ Route::prefix('P')->middleware(['auth', 'role:Productor'])->group(function () {
 
 
 require __DIR__ . '/campo.php';
+
+require __DIR__ . '/sawopt.php';
