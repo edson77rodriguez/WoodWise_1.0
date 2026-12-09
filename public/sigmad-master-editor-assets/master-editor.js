@@ -94,6 +94,9 @@
       refreshHistory();
     }
     updateSelection();renderList();
+    window.dispatchEvent(new CustomEvent('sigmad:master:selection-changed', {
+      detail: {annotation_uuid: feature?String(feature.get('annotation_uuid')||''):null}
+    }));
   }
   // V0.12.4.1: el pincel y las teselas siguen usando la resolución NATIVA.
   // La vista agrega 4 niveles digitales (×2, ×4, ×8, ×16) sin solicitar

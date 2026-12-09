@@ -228,6 +228,10 @@ final class SigmadMasterEditorController extends Controller
             'historyUrl' => route('campo.master.editor.history', ['analysisUuid' => $analysisUuid]),
             'restoreUrl' => route('campo.master.editor.restore', ['analysisUuid' => $analysisUuid]),
             'splitUrl' => route('campo.master.editor.split', ['analysisUuid' => $analysisUuid]),
+            'geometryReviewStatusUrl' => route('campo.master.geometry.review.show', ['analysisUuid' => $analysisUuid]),
+            'geometryReviewDecisionUrl' => route('campo.master.geometry.review.decide', ['analysisUuid' => $analysisUuid]),
+            'geometryReviewCsvUrl' => route('campo.master.geometry.review.csv', ['analysisUuid' => $analysisUuid]),
+            'geometryReviewGeojsonUrl' => route('campo.master.geometry.review.geojson', ['analysisUuid' => $analysisUuid]),
             'csrf' => csrf_token(),
         ]]);
     }

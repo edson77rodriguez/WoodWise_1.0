@@ -5,6 +5,7 @@ use App\Http\Controllers\SigmadSamController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\SigmadMasterWorkspaceController;
 use App\Http\Controllers\SigmadMasterEditorController;
+use App\Http\Controllers\SigmadMasterGeometryReviewController;
 
 // Módulo exclusivo para personal Administrador: comprueba rol en CADA operación.
 Route::middleware(['auth'])->prefix('campo/revision-ia')->group(function () {
@@ -36,5 +37,16 @@ Route::get('/master/{analysisUuid}/annotations',[SigmadMasterWorkspaceController
         ->name('campo.master.editor.restore');
     Route::post('/master/{analysisUuid}/annotation/split', [SigmadMasterEditorController::class, 'split'])
         ->name('campo.master.editor.split');
+
+    // SIGMAD V0.12.7 — la revisión de geometría es independiente del estado
+    // histórico de la máscara y jamás autoriza entrenamiento automáticamente.
+    Route::get('/master/{analysisUuid}/annotation/geometry-review', [SigmadMasterGeometryReviewController::class, 'show'])
+        ->name('campo.master.geometry.review.show');
+    Route::post('/master/{analysisUuid}/annotation/geometry-review', [SigmadMasterGeometryReviewController::class, 'decide'])
+        ->name('campo.master.geometry.review.decide');
+    Route::get('/master/{analysisUuid}/geometry-reviews.csv', [SigmadMasterGeometryReviewController::class, 'exportCsv'])
+        ->name('campo.master.geometry.review.csv');
+    Route::get('/master/{analysisUuid}/geometry-reviews.geojson', [SigmadMasterGeometryReviewController::class, 'exportGeojson'])
+        ->name('campo.master.geometry.review.geojson');
 
 });
