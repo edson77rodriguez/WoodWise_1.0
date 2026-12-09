@@ -1,10 +1,11 @@
 @extends('layouts.uav')
 
-@section('title', 'SIGMAD · Laboratorio Maestro de Anotación V0.12.2')
+@section('title', 'SIGMAD · Laboratorio Maestro de Anotación V0.12.3')
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('sigmad-campo-assets/vendor/ol.css') }}">
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-editor.css') }}?v=0122">
+<link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-editor-studio.css') }}?v=0123">
 @endpush
 
 @section('content')
@@ -12,9 +13,14 @@
   <header class="me-topbar">
     <div class="me-brand">
       <div class="me-mark">S<span>•</span></div>
-      <div><div class="me-kicker">SIGMAD / Inteligencia geoespacial</div><h1>Laboratorio maestro <small>V0.12.2</small></h1></div>
+      <div><div class="me-kicker">SIGMAD / Inteligencia geoespacial</div><h1>Laboratorio maestro <small>V0.12.3</small></h1></div>
     </div>
     <div class="me-topmeta">
+      <div class="me-workspace-actions" aria-label="Opciones del espacio de trabajo">
+        <button type="button" id="me-layout-studio" class="me-btn me-btn-studio" aria-pressed="false" title="Ampliar el área de trabajo (Alt + M)">⤢ <span>Mapa grande</span></button>
+        <button type="button" id="me-layout-fullscreen" class="me-btn me-btn-screen" aria-pressed="false" title="Pantalla completa (Alt + F)">⛶ <span>Pantalla completa</span></button>
+        <button type="button" id="me-layout-help" class="me-btn me-btn-help" aria-label="Ver atajos del laboratorio" title="Atajos de teclado">?</button>
+      </div>
       <span class="me-live"><i></i> Análisis UAV 26</span>
       <span class="me-serial">BASE V{{ $config['baseRevision'] }} · {{ $config['expectedCount'] }} ANOTACIONES</span>
       <a href="{{ route('campo.review.master.workspace',['analysisUuid'=>$config['analysisUuid']]) }}" class="me-btn me-btn-ghost">Vista de consulta</a>
@@ -47,7 +53,12 @@
           <span class="me-toolbar-separator"></span>
           <button id="me-undo" class="me-tool" type="button" disabled title="Deshacer cambios no guardados">↶ <span>Descartar borrador</span></button>
         </div>
-        <div class="me-toolbar-right"><button id="me-toggle-labels" class="me-tool" type="button" aria-pressed="false"># <span>IDs</span></button><button id="me-toggle-masks" class="me-tool is-active" type="button" aria-pressed="true">◈ <span>Máscaras</span></button><button id="me-fit" class="me-tool" type="button">⛶ <span>Área</span></button><button id="me-zoom-in" class="me-tool" type="button">＋</button><button id="me-zoom-out" class="me-tool" type="button">−</button></div>
+        <div class="me-toolbar-right">
+          <div class="me-layout-tools" aria-label="Paneles del laboratorio">
+            <button id="me-layout-explorer" class="me-tool me-panel-toggle" type="button" aria-pressed="true" title="Mostrar u ocultar explorador (Alt + 1)">☷ <span>Explorador</span></button>
+            <button id="me-layout-inspector" class="me-tool me-panel-toggle" type="button" aria-pressed="true" title="Mostrar u ocultar inspector (Alt + 2)">▤ <span>Inspector</span></button>
+          </div>
+          <button id="me-toggle-labels" class="me-tool" type="button" aria-pressed="false"># <span>IDs</span></button><button id="me-toggle-masks" class="me-tool is-active" type="button" aria-pressed="true">◈ <span>Máscaras</span></button><button id="me-fit" class="me-tool" type="button">⛶ <span>Área</span></button><button id="me-zoom-in" class="me-tool" type="button">＋</button><button id="me-zoom-out" class="me-tool" type="button">−</button></div>
       </div>
 
       <div class="me-map-wrap" id="me-map-wrap">
@@ -57,6 +68,7 @@
         <div class="me-map-tip" id="me-map-tip">Preparando ortomosaico y anotaciones...</div>
         <div class="me-map-legend"><div><i class="me-dot me-dot-gray"></i> Pendiente</div><div><i class="me-dot me-dot-teal"></i> Editada</div><div><i class="me-dot me-dot-purple"></i> Nueva</div><div><i class="me-dot me-dot-amber"></i> Fusión</div><div><i class="me-dot me-dot-red"></i> Rechazada</div></div>
         <div id="me-map-alert" class="me-map-alert" hidden></div>
+        <button id="me-map-open-inspector" class="me-map-open-inspector" type="button">▤ Abrir inspector de copa</button>
       </div>
       <div class="me-map-bottom">
         <label>OPACIDAD DE MÁSCARAS <input id="me-mask-opacity" type="range" min="0" max="100" value="75"><strong id="me-mask-opacity-label">75%</strong></label>
@@ -85,11 +97,20 @@
         <div class="me-science-alert"><strong>Control científico</strong><p>Editar una máscara no equivale a aprobarla. Los estados split requieren reconciliación padre–hijo y las etiquetas de campo deben verificarse.</p></div>
       </div>
     </aside>
+    <div class="me-resize-handle me-resize-left" id="me-resize-left" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Ajustar anchura del explorador" title="Arrastra para redimensionar · doble clic para restablecer"></div>
+    <div class="me-resize-handle me-resize-right" id="me-resize-right" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Ajustar anchura del inspector" title="Arrastra para redimensionar · doble clic para restablecer"></div>
   </div>
+  <dialog id="me-layout-help-dialog" class="me-layout-dialog" aria-labelledby="me-layout-help-title">
+    <div class="me-dialog-head"><div><span class="me-kicker">ESPACIO DE TRABAJO</span><h2 id="me-layout-help-title">Atajos del laboratorio</h2></div><button type="button" id="me-layout-help-close" class="me-dialog-close" aria-label="Cerrar ayuda">✕</button></div>
+    <div class="me-shortcut-list"><div><span>Mapa grande</span><kbd>Alt</kbd> + <kbd>M</kbd></div><div><span>Pantalla completa</span><kbd>Alt</kbd> + <kbd>F</kbd></div><div><span>Explorador</span><kbd>Alt</kbd> + <kbd>1</kbd></div><div><span>Inspector</span><kbd>Alt</kbd> + <kbd>2</kbd></div><div><span>Buscar copa</span><kbd>Alt</kbd> + <kbd>B</kbd></div><div><span>Regresar a selección</span><kbd>Esc</kbd></div></div>
+    <p>Arrastra las divisiones laterales para ampliar el mapa. Haz doble clic en una división para recuperar su tamaño estándar.</p>
+    <button type="button" id="me-layout-reset" class="me-btn me-btn-secondary">Restablecer distribución</button>
+  </dialog>
   <footer class="me-footer"><span>Laboratorio maestro de anotación · <strong>Pinus lawsonii</strong> / <i>Quercus rugosa</i> acompañante</span><span id="me-save-state">Sin cambios pendientes</span><span>Entrenamiento: NO APROBADO AUTOMÁTICAMENTE</span></footer>
 </div>
 <script>window.SIGMAD_MASTER_EDITOR_CONFIG = @json($config);</script>
 <script src="{{ asset('sigmad-campo-assets/vendor/proj4.js') }}" defer></script>
 <script src="{{ asset('sigmad-campo-assets/vendor/ol.js') }}" defer></script>
-<script src="{{ asset('sigmad-master-editor-assets/master-editor.js') }}?v=0122fix1" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-editor.js') }}?v=0123" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-editor-studio.js') }}?v=0123" defer></script>
 @endsection

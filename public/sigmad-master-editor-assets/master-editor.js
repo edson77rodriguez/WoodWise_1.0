@@ -287,6 +287,8 @@
     state.vector=new ol.layer.Vector({source:state.source,style:styleFor,updateWhileInteracting:false});
     const draftLayer=new ol.layer.Vector({source:state.draftSource,style:new ol.style.Style({stroke:new ol.style.Stroke({color:'#ffd05b',width:3}),fill:new ol.style.Fill({color:'rgba(255,208,91,.16)'})})});
     state.map=new ol.Map({target:'me-map',layers:[new ol.layer.Tile({source:tiles}),state.vector,draftLayer],view:new ol.View({projection,center:ol.extent.getCenter(state.extent),resolutions:state.resolutions,zoom:0,extent:state.extent})});
+    // V0.12.3: actualización segura del mapa al ampliar/contraer paneles.
+    window.addEventListener('sigmad:workspace:resize',()=>{if(state.map)state.map.updateSize();});
     state.modifyCollection=new ol.Collection();state.modify=new ol.interaction.Modify({features:state.modifyCollection});state.modify.setActive(false);state.map.addInteraction(state.modify);
     state.modify.on('modifystart',()=>{if(state.selected && !state.snapshot)state.snapshot=snapshotOf(state.selected);});
     state.modify.on('modifyend',()=>{if(state.selected){state.modified=true;setDirty(true);updateMetrics();if(!geometryInsideMap(state.selected))alertBox('Atención: el contorno sale de la extensión del ortomosaico. Corrige antes de guardar.');else alertBox('');msg('Contorno modificado. Debes guardar para conservar esta versión.');}});

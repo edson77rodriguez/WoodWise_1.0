@@ -1,0 +1,148 @@
+/* SIGMAD V0.12.3 — Estudio cartográfico adaptable.
+ * Solo presentación. No cambia geometrías, endpoints ni lógica de guardado.
+ */
+.me-app {
+  --me-explorer-width: 286px;
+  --me-inspector-width: 350px;
+  --me-shell-inset: 20px;
+  --me-grid-gap: 10px;
+  --me-focus-outline: #1caa94;
+  background: #edf2f2;
+}
+.me-app .me-topbar {
+  background: linear-gradient(115deg,#102c38 0%,#173844 60%,#20434a 100%);
+  color: #eefaf8;
+  border-bottom: 1px solid #2e525b;
+  box-shadow: 0 3px 22px rgba(10,32,38,.11);
+}
+.me-app .me-brand h1 { color: #f7fbfb; font-size: 21px; }
+.me-app .me-mark { background: #234c52; box-shadow: inset 0 0 0 1px rgba(105,205,185,.27); }
+.me-app .me-kicker { letter-spacing: .11em; }
+.me-app .me-topbar .me-kicker { color: #95c1bf; }
+.me-app .me-topbar .me-brand small { background:#215b56;border-color:#2c7a6f;color:#b4efe0; }
+.me-app .me-topbar .me-live { color: #a3f1d7; }
+.me-app .me-topbar .me-serial { color: #b5cfcd; }
+.me-app .me-topmeta { gap: 9px; }
+.me-app .me-topmeta .me-btn-ghost {
+  background: rgba(255,255,255,.065);
+  border-color: rgba(182,217,214,.28);
+  color: #e8f3f2;
+}
+.me-app .me-topmeta .me-btn-ghost:hover { background: rgba(255,255,255,.16); }
+.me-app .me-workspace-actions { display:flex;gap:6px;align-items:center;flex-wrap:wrap; }
+.me-app .me-workspace-actions .me-btn {
+  color: #effefb;
+  background: #17483f;
+  border: 1px solid #377f71;
+  padding: 8px 12px;
+  font-weight: 760;
+  min-height: 34px;
+  transition: background .2s ease, transform .2s ease;
+}
+.me-app .me-workspace-actions .me-btn:hover { background: #267063; transform: translateY(-1px); }
+.me-app .me-workspace-actions .me-btn[aria-pressed="true"] { background: #e5f7f2;color: #0c5f56;border-color: #cff0e5; }
+.me-app .me-workspace-actions .me-btn-help { min-width:34px; padding:7px 10px; background: rgba(255,255,255,.08);border-color: #496a6b; }
+.me-app .me-overview { gap: 11px; padding: 13px 20px; }
+.me-app .me-stat {
+  border-color: #d9e5e4;
+  border-radius: 13px;
+  background: linear-gradient(180deg,#fff 0%,#fcfefe 100%);
+  box-shadow: 0 1px 3px rgba(17,57,62,.035);
+  padding-top: 11px; padding-bottom: 11px;
+}
+.me-app .me-stat strong { color: #123846; }
+.me-app .me-stat-critical strong { color: #b77931; }
+.me-app .me-sidebar,.me-app .me-inspector,.me-app .me-center {
+  border-color:#d7e4e4;
+  box-shadow:0 5px 22px rgba(22,68,76,.055);
+}
+.me-app .me-sidebar,.me-app .me-inspector { background:#fff; }
+.me-app .me-section-head { padding-top:16px; }
+.me-app .me-crown.is-selected { outline:1px solid #90d4c2; box-shadow: inset 3px 0 0 #1a9c84; }
+.me-app .me-crown { transition: background .12s ease, border-color .12s ease; }
+.me-app .me-search-wrap:focus-within { border-color: #2b9a86;box-shadow: 0 0 0 3px rgba(33,161,136,.12); }
+.me-app .me-map-toolbar { background:#fff; padding:9px 12px; gap:8px;box-shadow:0 2px 4px rgba(0,0,0,.025); }
+.me-app .me-toolbar-right { gap:4px; flex-wrap:wrap;justify-content:flex-end; }
+.me-app .me-layout-tools {display:inline-flex;align-items:center;gap:4px; padding:3px; border:1px solid #e0e9e8;border-radius:10px;background:#f6f9f9;margin-right:7px; }
+.me-app .me-panel-toggle { min-height:32px; font-size:11px; }
+.me-app .me-panel-toggle.is-active {color:#0b7569;background:#e4f5ef;}
+.me-app .me-map-wrap { background:#b3c5bc; }
+.me-app .me-map-corner-top > span,
+.me-app .me-map-corner-bottom > span { backdrop-filter:blur(8px); border-color:rgba(214,230,224,.75);box-shadow:0 6px 20px rgba(19,44,40,.08); }
+.me-app .me-map-tip {border:1px solid rgba(132,188,177,.22);border-radius:10px;box-shadow:0 10px 30px #102d2d2b; }
+.me-app .me-map-legend { border-radius:10px; backdrop-filter:blur(10px);box-shadow:0 7px 22px #132d2b12; }
+.me-app .me-map-bottom {background:#fff;}
+.me-app .me-form input:focus,.me-app .me-form textarea:focus,.me-app .me-form select:focus { border-color:#319e8a; background:white;box-shadow:0 0 0 3px rgba(32,150,127,.10);outline:0; }
+.me-app .me-form-actions { position:sticky;bottom:0;background:#fff;padding:10px 0;z-index:5;border-top:1px solid #edf2f1; }
+.me-app .me-form-actions .me-btn-primary {min-height:42px;box-shadow:0 4px 13px rgba(14,118,105,.16);}
+.me-app .me-footer { background:#f8fbfb; }
+.me-app .me-shell { position:relative; --me-shell-inset:20px; }
+.me-app .me-resize-handle { display:none; }
+.me-app .me-resize-handle:focus-visible {outline:3px solid #119a81;outline-offset:1px;}
+.me-app .me-resize-handle::after { content:""; display:block;width:3px;height:68px;max-height:25%;border-radius:5px;background:#9eb9b5;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);opacity:0;transition:opacity .15s; }
+.me-app .me-resize-handle:hover::after,.me-app .me-resize-handle:focus-visible::after { opacity:1; }
+.me-app .me-resize-handle:hover { background:rgba(32,150,126,.09); }
+.me-app .me-map-open-inspector { position:absolute;z-index:8;right:14px;top:66px;min-height:39px;border:1px solid rgba(255,255,255,.6);background:rgba(16,53,59,.93);color:#fff;border-radius:10px;padding:9px 13px;font-size:12px;font-weight:800;box-shadow:0 7px 22px #15352e40;backdrop-filter:blur(8px); }
+.me-app .me-map-open-inspector:hover { background:#226d61; }
+.me-app:not(.me-inspector-hidden) .me-map-open-inspector { display:none; }
+.me-app .me-layout-dialog {border:1px solid #d0e5df;border-radius:19px;padding:0;width:min(440px,calc(100vw - 24px));color:#173743;box-shadow:0 26px 85px rgba(5,30,35,.29);}
+.me-app .me-layout-dialog::backdrop {background:rgba(8,26,33,.56);backdrop-filter:blur(3px);}
+.me-app .me-dialog-head {padding:20px 23px 15px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #e4eeeb;}
+.me-app .me-dialog-head h2 {font-size:18px;margin:4px 0 0;}
+.me-app .me-dialog-close {background:#eef5f3;border:0;color:#467269;border-radius:9px;padding:8px 11px;font-size:15px;}
+.me-app .me-shortcut-list {padding:13px 22px;}
+.me-app .me-shortcut-list>div {display:flex;align-items:center;gap:6px;padding:8px 0;border-bottom:1px solid #eff3f1;font-size:12px;}
+.me-app .me-shortcut-list>div span {flex:1;font-weight:650;}
+.me-app .me-shortcut-list kbd {border:1px solid #cedfda;border-bottom-width:2px;border-radius:5px;background:#f6faf8;padding:4px 7px;color:#335a57;min-width:25px;text-align:center;font:750 11px/1.2 ui-monospace,Consolas,monospace;}
+.me-app .me-layout-dialog p {padding:1px 22px;color:#6b8587;line-height:1.6;font-size:12px;}
+.me-app #me-layout-reset {margin:4px 22px 22px;}
+.me-app.me-studio,.me-app:fullscreen {position:fixed!important;inset:0!important;z-index:2147483000!important;width:100%!important;height:100dvh!important;min-height:0!important;overflow:hidden!important;background:#eaf0ef!important;}
+.me-app.me-studio .me-topbar,.me-app:fullscreen .me-topbar { min-height:63px;height:63px;padding:8px 16px;}
+.me-app.me-studio .me-overview,.me-app:fullscreen .me-overview {display:none;}
+.me-app.me-studio .me-footer,.me-app:fullscreen .me-footer {display:none;}
+.me-app.me-studio .me-shell,.me-app:fullscreen .me-shell { height:calc(100dvh - 63px)!important;min-height:0!important;padding:9px 12px 12px!important;--me-shell-inset:12px; }
+.me-app.me-studio .me-map-toolbar,.me-app:fullscreen .me-map-toolbar { min-height:56px;}
+.me-app.me-studio .me-map-wrap,.me-app:fullscreen .me-map-wrap { min-height:0; }
+@media (min-width:1180px){
+  .me-app .me-shell {grid-template-columns:var(--me-explorer-width) minmax(0,1fr) var(--me-inspector-width);gap:var(--me-grid-gap);height:max(600px,calc(100dvh - 266px));}
+  .me-app .me-sidebar {grid-column:1;min-width:0;}
+  .me-app .me-center {grid-column:2;min-width:0;}
+  .me-app .me-inspector {grid-column:3;min-width:0;}
+  .me-app.me-explorer-hidden .me-shell {grid-template-columns:0px minmax(0,1fr) var(--me-inspector-width);}
+  .me-app.me-inspector-hidden .me-shell {grid-template-columns:var(--me-explorer-width) minmax(0,1fr) 0px;}
+  .me-app.me-explorer-hidden.me-inspector-hidden .me-shell {grid-template-columns:0px minmax(0,1fr) 0px;}
+  .me-app .me-resize-handle {display:block;position:absolute;width:10px;top:0;bottom:12px;z-index:25;cursor:col-resize;touch-action:none;border-radius:8px;}
+  .me-app .me-resize-left {left:calc(var(--me-shell-inset) + var(--me-explorer-width));}
+  .me-app .me-resize-right {right:calc(var(--me-shell-inset) + var(--me-inspector-width));}
+  .me-app.me-explorer-hidden .me-resize-left,.me-app.me-inspector-hidden .me-resize-right {display:none;}
+  .me-app.me-resizing,.me-app.me-resizing * { user-select:none!important;cursor:col-resize!important; }
+}
+.me-app.me-explorer-hidden .me-sidebar,.me-app.me-inspector-hidden .me-inspector {display:none!important;}
+@media (min-width:1180px) and (max-width:1510px) {
+  .me-app .me-tool span {display:none;}
+  .me-app .me-toolgroup .me-tool span {display:inline;}
+  .me-app .me-panel-toggle span {display:none;}
+  .me-app .me-topmeta .me-serial {display:none;}
+}
+@media (max-width:1179px) {
+  .me-app .me-resize-handle {display:none!important;}
+  .me-app.me-explorer-hidden .me-shell {grid-template-columns:minmax(0,1fr)!important;}
+  .me-app.me-explorer-hidden .me-center,.me-app.me-explorer-hidden .me-inspector {grid-column:1!important;}
+  .me-app .me-workspace-actions .me-btn {padding:7px 9px;}
+  .me-app .me-workspace-actions .me-btn span {display:none;}
+}
+@media (max-width:720px){
+  .me-app .me-topbar {gap:9px;}
+  .me-app .me-topmeta {width:100%;}
+  .me-app .me-topmeta .me-serial {display:none;}
+  .me-app .me-topbar .me-brand h1 {font-size:17px;}
+  .me-app.me-studio .me-topbar,.me-app:fullscreen .me-topbar {min-height:88px;height:88px;}
+  .me-app.me-studio .me-shell,.me-app:fullscreen .me-shell {height:calc(100dvh - 88px)!important;padding:5px!important;}
+  .me-app.me-studio .me-center,.me-app:fullscreen .me-center {min-height:0;height:100%;}
+  .me-app.me-studio .me-shell,.me-app:fullscreen .me-shell {grid-template-columns:1fr!important;}
+  .me-app.me-studio .me-sidebar,.me-app.me-studio .me-inspector,.me-app:fullscreen .me-sidebar,.me-app:fullscreen .me-inspector {display:none;}
+  .me-app .me-map-tip {max-width:210px;}
+}
+@media (prefers-reduced-motion:reduce) {
+  .me-app .me-workspace-actions .me-btn,.me-app .me-crown { transition:none!important; }
+}
