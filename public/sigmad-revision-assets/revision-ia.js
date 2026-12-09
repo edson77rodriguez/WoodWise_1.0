@@ -1,4 +1,4 @@
-/* SIGMAD Smart Annotation Studio · V0.11.4 Workspace · Editor HD + sectores + UX
+/* SIGMAD Smart Annotation Studio · V0.10 manual · Editor + SAM externo único
  * Copas originales inmutables, revisión de polígonos aislada, historial en servidor.
  * Pinceles locales, historial, SAM 2.1 remoto mediante módulo externo. */
 (() => {
@@ -17,71 +17,6 @@
   let mapGeneration = 0; // Ignorar descargas HD tardías de una misión que ya fue reemplazada.
   let markedStrokes = [], markedFor = null, nativeGsdResolution = null;
   let editorTip = '';
-  let spacePanHeld = false, brushPan = null;
-  let samActionMode = null, showRejected = true, lastContextCoordinate = null;
-  const unsavedNewIds = new Set();
-  let fullscreenFallback = false;
-  let fieldPriorityVisibleIds = null; // NULL = ver todas; Set = filtro visual, sin modificar fuentes.
-  const emit = (event) => document.dispatchEvent(new CustomEvent('sigmad:' + event));
-  function quickNotice(message, state='info') {
-    const el = $('rv-quick-progress');
-    if (!el) return;
-    el.textContent = message;el.dataset.state = state;
-  }
-  function saveMapPosition() {
-    if (!mission || !map) return;
-    const view=map.getView(),center=view.getCenter();
-    if (!Array.isArray(center) || !center.every(Number.isFinite)) return;
-    try {localStorage.setItem('sigmad:lastview:0113:'+mission.uuid,JSON.stringify({
-      center,zoom:view.getZoom(),revision_no:mission.revision_no,crs:mission.crs
-    }));} catch (_) { /* navegador sin almacenamiento, el guardado del servidor sí funciona */ }
-  }
-  function restoreMapPosition() {
-    if (!mission || !map) return;
-    try {
-      const raw=localStorage.getItem('sigmad:lastview:0113:'+mission.uuid);
-      if (!raw) return;
-      const data=JSON.parse(raw),c=data.center,v=map.getView(),extent=fullMapExtent;
-      if(data.crs!==mission.crs || !Array.isArray(c) || c.length!==2 ||
-         !c.every(Number.isFinite) || !Number.isFinite(data.zoom)) return;
-      if(extent && (c[0]<extent[0]||c[0]>extent[2]||c[1]<extent[1]||c[1]>extent[3])) return;
-      v.setCenter(c);v.setZoom(Math.max(v.getMinZoom(),Math.min(v.getMaxZoom(),data.zoom)));
-    } catch (_) { /* no afecta a la revisión almacenada en Laravel */ }
-  }
-  function syncQuick() {
-    const q=id=>$(id);
-    if (!q('rv-quick-dock')) return;
-    const selectedId=selected?.get('source_operational_id') || selected?.get('annotation_uuid') || '';
-    q('rv-quick-selected').textContent = selectedId ? 'Copa ' + selectedId : 'Selecciona una copa';
-    const canEdit = !!mission && !!selected && hdTilesReady && !busy && !brushWorking &&
-      !['rejected','superseded'].includes(selected.get('review_status')) && ['select','brush'].includes(mode);
-    for (const [key,button] of [['add','rv-quick-add'],['erase','rv-quick-erase'],['mark','rv-quick-mark']]) {
-      q(button).disabled = !canEdit;
-      q(button).dataset.active = mode==='brush' && brushMode===key ? 'yes' : 'no';
-      q(button).setAttribute('aria-pressed',String(mode==='brush' && brushMode===key));
-    }
-    q('rv-quick-select').disabled = !mission || busy || brushWorking;
-    q('rv-quick-select').dataset.active = mode==='select' ? 'yes' : 'no';
-    q('rv-quick-undo').disabled = !undo.length || busy || brushWorking || mode!=='select';
-    q('rv-quick-redo').disabled = !redo.length || busy || brushWorking || mode!=='select';
-    q('rv-quick-brush-size').disabled = !mission || !hdTilesReady;
-    q('rv-quick-sam').disabled = !mission || busy || mode==='sam_points';
-    q('rv-quick-sam-new').disabled = !mission || !hdTilesReady || busy || blockSave || mode==='sam_points';
-    q('rv-quick-labels').disabled = !selected || busy || mode!=='select';
-    q('rv-quick-sectors').disabled = !mission;
-    q('rv-quick-save').disabled = !mission || busy || brushWorking || blockSave ||
-      !['select','brush'].includes(mode) || (!dirty && Number(mission.revision_no)>0);
-    q('rv-quick-save').textContent = busy ? 'Guardando…' : 'Guardar avance';
-    const expanded = document.fullscreenElement === $('rv-canvas-card') || fullscreenFallback;
-    if($('rv-fullscreen-toggle')) { $('rv-fullscreen-toggle').setAttribute('aria-pressed',String(expanded));
-      $('rv-fullscreen-toggle').innerHTML = expanded ? '⤢ <span>Salir de pantalla completa</span>' : '⛶ <span>Pantalla completa</span>'; }
-    if(!mission) quickNotice('Abre una misión para comenzar.','idle');
-    else if(blockSave) quickNotice('La fuente original cambió; exporta tus cambios antes de guardar.','warn');
-    else if(dirty) quickNotice('Cambios SIN GUARDAR · recuerda guardar antes de salir.','warn');
-    else if(!Number(mission.revision_no)) quickNotice('Sin revisión guardada todavía: puedes crear V1 cuando empieces.','idle');
-    else quickNotice('Revisión '+('V'+mission.revision_no)+' guardada · puedes continuar después.','saved');
-  }
-
 
   const editable = f => !!f && !['rejected','superseded'].includes(f.get('review_status'));
   function targetId() { return selected?.get('annotation_uuid') || null; }
@@ -100,7 +35,6 @@
     dirty = value;
     $('rv-dirty').textContent = value ? 'Cambios sin guardar' : 'Todo guardado';
     $('rv-dirty').style.color = value ? '#bd7430' : '';
-    syncQuick();emit('dirty-changed');
   }
   function props(feature) {
     const p = feature.getProperties();
@@ -136,7 +70,6 @@
     redo = [];
     $('rv-undo').disabled = false;
     $('rv-redo').disabled = true;
-    syncQuick();
   }
   function loadReview(collection) {
     if (!mission || !reviewSource) return;
@@ -149,7 +82,6 @@
       if (!f.get('annotation_uuid')) f.set('annotation_uuid', crypto.randomUUID());
     }
     reviewSource.addFeatures(features);
-    if (reviewLayer) reviewLayer.changed();
     updateCounts();
   }
   function originalToDraft(original) {
@@ -157,7 +89,7 @@
       const id = String(f.properties?.operational_id || f.id || '');
       return {type:'Feature',geometry:f.geometry,properties:{
         annotation_uuid:'original:' + id, source_operational_id:id,
-        review_status:'pending', species:'ND', visibility:'ND',
+        review_status:'pending', species:'PL', visibility:'ND',
         boundary_confidence:'ND', manual_target_uuid:null, field_tree_id:'', note:'',
         edit_method:'original',brush_strokes:0,brush_added_m2:0,brush_removed_m2:0,
         sam_provenance:null
@@ -167,7 +99,6 @@
   function polygonStyle(f, ghost = false) {
     const status = f.get('review_status') || 'pending';
     const rejected = status === 'rejected' || status === 'superseded';
-    if (rejected && !ghost && !showRejected) return null;
     const color = ghost ? '#ffb84e' : (colors[status] || colors.pending);
     return new ol.style.Style({
       stroke:new ol.style.Stroke({color,width:ghost?2:status==='accepted'?2.5:2,
@@ -205,7 +136,6 @@
       selectedManual = null;
       populateAttributes();
       updateButtons();
-      emit('selection-changed');
     });
     modifier.on('modifystart', backupUndo);
     modifier.on('modifyend', () => {
@@ -216,179 +146,11 @@
       alertMsg('Vértices modificados. Pulsa «Guardar revisión» para conservarlos en el servidor.');
     });
   }
-  function chooseFeature(feature) {
-    if (mode==='brush') turnBrushOff(true);
-    if (mode!=='select') return;
-    if (targetId() !== (feature?.get('annotation_uuid') || null)) clearMarkedStrokes(true);
-    selected = feature || null;
-    selectedManual = null;
-    if (selection) {
-      selection.getFeatures().clear();
-      if (feature) selection.getFeatures().push(feature);
-    }
-    populateAttributes();updateButtons();emit('selection-changed');
-  }
-  function geometryAllowed(geometry) {
-    if (!geometry || !['Polygon','MultiPolygon'].includes(geometry.getType())) return false;
-    const polygons = geometry.getType()==='Polygon' ? [geometry.getCoordinates()] : geometry.getCoordinates();
-    let vertices=0;
-    if (!polygons.length || polygons.length>120) return false;
-    for(const polygon of polygons) {
-      if(!Array.isArray(polygon) || !polygon.length || polygon.length>128) return false;
-      for(const ring of polygon) {
-        if(!Array.isArray(ring) || ring.length<4) return false;
-        vertices+=ring.length;
-        if(vertices>30000) return false;
-        if(ring.some(p=>!Array.isArray(p)||p.length<2||!p.slice(0,2).every(Number.isFinite))) return false;
-      }
-    }
-    return true;
-  }
-  function removeUnsavedCopa() {
-    if (!selected || mode!=='select') return;
-    const id=targetId();
-    if(!unsavedNewIds.has(id) || selected.get('source_operational_id'))
-      return alertMsg('Una copa ya guardada o procedente de IA no se elimina físicamente: usa Descartar para conservar la trazabilidad.',true);
-    if(!confirm('¿Eliminar esta copa NUEVA que todavía no se ha guardado? Puedes deshacer la acción.')) return;
-    backupUndo();reviewSource.removeFeature(selected);unsavedNewIds.delete(id);
-    chooseFeature(null);updateCounts();flagDirty();
-    alertMsg('Anotación nueva retirada del borrador. La predicción IA original no se modificó.');
-  }
-  function discardSelection() {
-    if(!selected || mode!=='select')return;
-    const current=selected.get('review_status');
-    if(['rejected','superseded'].includes(current))return alertMsg('La copa ya está descartada o sustituida.',true);
-    if(!confirm('¿Descartar la máscara seleccionada? La geometría se conservará para auditar errores de detección.')) return;
-    editStatus('rejected');alertMsg('Máscara marcada como rechazada. Guarda la revisión para conservar la decisión.');
-  }
-  function toggleRejected() {
-    showRejected=!showRejected;
-    $('rv-toggle-rejected').textContent=showRejected?'Descartadas visibles':'Descartadas ocultas';
-    $('rv-toggle-rejected').setAttribute('aria-pressed',String(showRejected));
-    if (selected && ['rejected','superseded'].includes(selected.get('review_status')) && !showRejected) chooseFeature(null);
-    reviewLayer?.changed();
-  }
-  function openQuickLabels() {
-    const panel=$('rv-map-labels');
-    if(!panel || !selected || mode!=='select') return alertMsg('Primero selecciona una copa y finaliza el pincel o SAM.',true);
-    const p=props(selected);
-    $('rv-map-labels-id').textContent=p.source_operational_id || p.annotation_uuid;
-    $('rv-map-label-species').value=p.species;
-    $('rv-map-label-visibility').value=p.visibility;
-    $('rv-map-label-confidence').value=p.boundary_confidence;
-    $('rv-map-label-tree').value=p.field_tree_id;
-    $('rv-map-label-note').value=p.note;
-    panel.hidden=false;
-  }
-  function applyQuickLabels() {
-    if(!selected || mode!=='select') return alertMsg('Selecciona una copa antes de etiquetar.',true);
-    const feature=selected;
-    backupUndo();
-    feature.setProperties({species:$('rv-map-label-species').value,
-      visibility:$('rv-map-label-visibility').value,
-      boundary_confidence:$('rv-map-label-confidence').value,
-      field_tree_id:$('rv-map-label-tree').value.trim(),
-      note:$('rv-map-label-note').value.trim()});
-    reviewSource.changed();populateAttributes();flagDirty();updateCounts();
-    $('rv-map-labels').hidden=true;
-    alertMsg('Etiquetas aplicadas al borrador. Guarda el avance para conservarlas en Laravel.');
-    emit('selection-changed');
-  }
-  function closeContextMenu(){ $('rv-context-menu').hidden=true; }
-  function showContextMenu(event) {
-    if(!mission || !map || busy || brushWorking || brushActiveStroke || mode==='sam_points' || !['select','brush'].includes(mode))return;
-    event.preventDefault();
-    const box=$('rv-map').getBoundingClientRect(),shell=$('rv-map-shell');
-    const coords=[event.clientX-box.left,event.clientY-box.top];
-    if(coords[0]<0||coords[1]<0||coords[0]>box.width||coords[1]>box.height)return;
-    lastContextCoordinate=map.getCoordinateFromPixel(coords);
-    const feature=map.forEachFeatureAtPixel(coords,(f,layer)=>layer===reviewLayer?f:null,
-      {layerFilter: layer=>layer===reviewLayer,hitTolerance:7});
-    if(mode==='brush')turnBrushOff(true);
-    if(feature)chooseFeature(feature);
-    const has=!!feature, rejected=has && ['rejected','superseded'].includes(feature.get('review_status'));
-    const menu=$('rv-context-menu');
-    $('rv-context-title').textContent=has ? `Copa: ${feature.get('source_operational_id')||String(feature.get('annotation_uuid')).slice(0,8)}` : 'Árbol sin máscara · Acciones';
-    for(const button of menu.querySelectorAll('button[data-action]')){
-      const a=button.dataset.action;
-      button.hidden=(['labels','brush','refine','reject','restore','remove'].includes(a)&&!has) ||
-        (['new-sam','manual'].includes(a)&&has) ||
-        (a==='reject'&&rejected) || (a==='restore'&&feature?.get('review_status')!=='rejected') ||
-        (a==='remove'&&(!has||!unsavedNewIds.has(feature?.get('annotation_uuid'))||!!feature?.get('source_operational_id'))) ||
-        (a==='brush'&&(!hdTilesReady||rejected)) || (a==='refine'&&(!hdTilesReady||rejected));
-    }
-    menu.hidden=false;
-    const rect=shell.getBoundingClientRect();
-    const w=menu.offsetWidth||250,h=menu.offsetHeight||300;
-    menu.style.left=Math.max(8,Math.min(event.clientX-rect.left,rect.width-w-8))+'px';
-    menu.style.top=Math.max(8,Math.min(event.clientY-rect.top,rect.height-h-8))+'px';
-    const first=menu.querySelector('button:not([hidden])'); first?.focus({preventScroll:true});
-  }
-  function startNewSam() {
-    closeContextMenu();
-    if(!mission || !hdTilesReady || busy || blockSave || !['select','brush'].includes(mode))return alertMsg('Necesitas una misión con ortomosaico HD disponible y sin otras herramientas activas.',true);
-    $('rv-sam-fold').open=true;
-    document.dispatchEvent(new CustomEvent('sigmad:sam-start-new'));
-  }
-  function openSamRefine() {
-    closeContextMenu();
-    if(!selected || !hdTilesReady) return alertMsg('Selecciona una copa editable antes de refinarla.',true);
-    $('rv-sam-fold').open=true;
-    document.dispatchEvent(new CustomEvent('sigmad:sam-start-refine'));
-  }
-  function bindContextMenu() {
-    const shell=$('rv-map-shell');
-    shell.addEventListener('contextmenu',showContextMenu);
-    document.addEventListener('pointerdown',e=>{if(!$('rv-context-menu').contains(e.target))closeContextMenu();});
-    document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeContextMenu();$('rv-map-labels').hidden=true;}});
-    $('rv-context-menu').addEventListener('click',e=>{
-      const button=e.target.closest('button[data-action]');if(!button)return;
-      const action=button.dataset.action;closeContextMenu();
-      if(action==='labels')openQuickLabels();
-      else if(action==='brush')$('rv-quick-add').click();
-      else if(action==='refine')openSamRefine();
-      else if(action==='reject')discardSelection();
-      else if(action==='restore')editStatus('pending');
-      else if(action==='remove')removeUnsavedCopa();
-      else if(action==='new-sam')startNewSam();
-      else if(action==='manual'){$('rv-add').click();}
-      else if(action==='show-rejected')toggleRejected();
-    });
-    $('rv-map-labels-close').addEventListener('click',()=>{$('rv-map-labels').hidden=true;});
-    $('rv-map-label-apply').addEventListener('click',applyQuickLabels);
-    $('rv-toggle-rejected').addEventListener('click',toggleRejected);
-    document.addEventListener('sigmad:open-labels',()=>openQuickLabels());
-  }
-  function resizeWorkspace() {
-    requestAnimationFrame(()=>{if(map){map.updateSize();resizeBrushOverlay();renderBrushCursor();}});
-  }
-  function fullscreenActive() {return document.fullscreenElement===$('rv-canvas-card') || fullscreenFallback;}
-  async function toggleFullscreen(){
-    const card=$('rv-canvas-card');
-    closeContextMenu();
-    if(document.fullscreenElement===card){await document.exitFullscreen();}
-    else if(fullscreenFallback){fullscreenFallback=false;card.classList.remove('rv-theater');}
-    else if(card.requestFullscreen){try{await card.requestFullscreen();}catch(_){fullscreenFallback=true;card.classList.add('rv-theater');}}
-    else{fullscreenFallback=true;card.classList.add('rv-theater');}
-    syncQuick();resizeWorkspace();
-  }
-  function bindFullscreen(){
-    $('rv-fullscreen-toggle').addEventListener('click',()=>void toggleFullscreen());
-    document.addEventListener('fullscreenchange',()=>{syncQuick();resizeWorkspace();});
-    document.addEventListener('keydown',e=>{
-      if(e.key==='Escape' && fullscreenFallback){fullscreenFallback=false;$('rv-canvas-card').classList.remove('rv-theater');syncQuick();resizeWorkspace();}
-      if(e.key.toLowerCase()==='f' && !e.ctrlKey && !e.metaKey && !e.altKey &&
-         !['INPUT','TEXTAREA','SELECT'].includes(e.target?.tagName) && mode!=='sam_points' && !e.repeat){e.preventDefault();void toggleFullscreen();}
-    });
-    if(typeof ResizeObserver!=='undefined')new ResizeObserver(resizeWorkspace).observe($('rv-map-shell'));
-  }
-
   function unselect() {
     clearMarkedStrokes(true);
     selected = null;
     if (selection) selection.getFeatures().clear();
     populateAttributes();updateButtons();
-    emit('selection-changed');
   }
   function populateAttributes() {
     const p = selected ? props(selected) : null;
@@ -439,7 +201,6 @@
     $('rv-zoom-detail').disabled=!loaded || !map || busy;
     $('rv-jump-man').disabled = !loaded || !map || busy;
     if (!selected && modifier) modifier.setActive(false);
-    syncQuick();
   }
   function updateCounts() {
     if (!reviewSource) return;
@@ -455,6 +216,7 @@
   function editStatus(status) {
     if (!selected || mode!=='select') return;
     backupUndo();selected.set('review_status', status);
+    if (status==='accepted' && selected.get('boundary_confidence')==='ND') selected.set('boundary_confidence','media');
     reviewSource.changed();populateAttributes();flagDirty();updateCounts();
   }
   function applyAttributes() {
@@ -511,10 +273,9 @@
       const p={annotation_uuid:crypto.randomUUID(),
         source_operational_id:kind==='split'?splitSession.source:null,
         review_status:kind==='split'?'split':'added',
-        species:'ND', visibility:'ND', boundary_confidence:'ND',
+        species:'PL', visibility:'ND', boundary_confidence:'ND',
         manual_target_uuid:selectedManual || null,field_tree_id:'',note:''};
       f.setProperties(p);
-      unsavedNewIds.add(p.annotation_uuid);
       if (kind==='split') splitSession.added.push(p.annotation_uuid);
       flagDirty();
       // El Draw incorpora el objeto a su source inmediatamente después de drawend.
@@ -672,8 +433,7 @@
   }
   function turnBrushOff(silent=false) {
     if(brushWorking)return;
-    brushMode=null;brushActiveStroke=null;spacePanHeld=false;brushPan=null;
-    brushOverlay?.classList.remove('rv-pan-cursor');
+    brushMode=null;brushActiveStroke=null;
     if(mode==='brush')mode='select';
     if(brushOverlay){brushOverlay.style.pointerEvents='none';brushOverlay.style.cursor='default';renderBrushCursor();}
     if(selection)selection.setActive(true);
@@ -803,45 +563,9 @@
   function bindBrushOverlay() {
     brushOverlay=$('rv-brush-overlay');if(!brushOverlay)return;
     resizeBrushOverlay();
-    const clearPan=()=>{brushPan=null;brushOverlay.classList.remove('rv-pan-cursor');};
-    const isTextTarget=el => el && (el.isContentEditable || ['INPUT','TEXTAREA','SELECT'].includes(el.tagName));
-    window.addEventListener('keydown',e=>{
-      if(e.code==='Space' && !e.repeat && !isTextTarget(e.target) && mode==='brush') {
-        spacePanHeld=true;e.preventDefault();brushOverlay.classList.add('rv-pan-cursor');
-      }
-    });
-    window.addEventListener('keyup',e=>{
-      if(e.code==='Space') {spacePanHeld=false;if(!brushPan)brushOverlay.classList.remove('rv-pan-cursor');}
-    });
-    window.addEventListener('blur',()=>{spacePanHeld=false;clearPan();});
-    brushOverlay.addEventListener('contextmenu',e=>{if(mode==='brush')e.preventDefault();});
-    // La capa del pincel cubre el mapa: hay que manejar explícitamente su rueda.
-    brushOverlay.addEventListener('wheel',e=>{
-      if(mode!=='brush'||!map)return;
-      e.preventDefault();e.stopPropagation();
-      if(brushActiveStroke || brushWorking) return;
-      const rect=brushOverlay.getBoundingClientRect();
-      const px=[e.clientX-rect.left,e.clientY-rect.top];
-      const anchor=map.getCoordinateFromPixel(px),view=map.getView();
-      const zoom=view.getZoom();
-      if(!Number.isFinite(zoom))return;
-      const direction=e.deltaY<0?1:-1;
-      const step=e.ctrlKey?0.35:(Math.abs(e.deltaY)<30?0.45:0.9);
-      const next=Math.max(view.getMinZoom(),Math.min(view.getMaxZoom(),zoom+direction*step));
-      if(Number.isFinite(next) && next!==zoom)view.animate({zoom:next,anchor,duration:90});
-    },{passive:false});
     brushOverlay.addEventListener('pointerdown',e=>{
-      if(mode!=='brush'||!map||brushWorking)return;
-      const navigation=e.button===1 || (e.button===0 && spacePanHeld);
-      if(navigation){
-        e.preventDefault();e.stopPropagation();
-        brushPan={id:e.pointerId,x:e.clientX,y:e.clientY};
-        brushOverlay.classList.add('rv-pan-cursor');
-        brushOverlay.setPointerCapture(e.pointerId);
-        return;
-      }
-      if(!selected||e.button!==0)return;
-      const res=map.getView().getResolution();
+      if(mode!=='brush'||brushWorking||!selected||e.button!==0)return;
+      const res=map?.getView().getResolution();
       if(!res||!currentMosaicGsd||res>currentMosaicGsd*4){brushInfo('Acércate más para corregir a escala de píxel nativo.',true);return;}
       e.preventDefault();e.stopPropagation();
       brushOverlay.setPointerCapture(e.pointerId);
@@ -849,30 +573,17 @@
     });
     brushOverlay.addEventListener('pointermove',e=>{
       if(mode!=='brush')return;
-      if(brushPan && brushPan.id===e.pointerId && map){
-        e.preventDefault();
-        const dx=e.clientX-brushPan.x,dy=e.clientY-brushPan.y;
-        brushPan.x=e.clientX;brushPan.y=e.clientY;
-        const view=map.getView(),center=view.getCenter(),res=view.getResolution();
-        if(center&&Number.isFinite(res))view.setCenter([center[0]-dx*res,center[1]+dy*res]);
-        renderBrushCursor();return;
-      }
       if(brushActiveStroke)pushBrushPixel(e);
       else renderBrushCursor(brushXY(e));
     });
     brushOverlay.addEventListener('pointerup',e=>{
-      if(brushPan && brushPan.id===e.pointerId){
-        e.preventDefault();clearPan();renderBrushCursor();return;
-      }
       if(!brushActiveStroke)return;
       e.preventDefault();e.stopPropagation();pushBrushPixel(e);
       const stroke=brushActiveStroke;brushActiveStroke=null;renderBrushCursor();
       if(stroke.kind==='mark')appendMarkedStroke(stroke);else void commitBrush(stroke);
     });
-    brushOverlay.addEventListener('pointercancel',()=>{
-      clearPan();brushActiveStroke=null;renderBrushCursor();brushInfo('Movimiento cancelado: la máscara no cambió.');
-    });
-    brushOverlay.addEventListener('pointerleave',()=>{if(!brushActiveStroke&&!brushPan)renderBrushCursor();});
+    brushOverlay.addEventListener('pointercancel',()=>{brushActiveStroke=null;renderBrushCursor();brushInfo('Trazo cancelado; no se modificó la máscara.');});
+    brushOverlay.addEventListener('pointerleave',()=>{if(!brushActiveStroke)renderBrushCursor();});
     window.addEventListener('resize',resizeBrushOverlay);
   }
 
@@ -944,9 +655,7 @@
     const generation = ++mapGeneration;
     if(mode==='brush')turnBrushOff(true);
     if (map) {map.setTarget(null);map=null;}
-    closeContextMenu();$('rv-map-labels').hidden=true;
-    hdTilesReady=false;fullMapExtent = null; currentMosaicGsd = null;nativeGsdResolution=null;
-    fieldPriorityVisibleIds=null;clearMarkedStrokes(true);
+    hdTilesReady=false;fullMapExtent = null; currentMosaicGsd = null;nativeGsdResolution=null;clearMarkedStrokes(true);
     setMapQuality('loading','● Buscando ortomosaico HD maestro…');
     const m=/^EPSG:(326|327)(\d{2})$/.exec(data.crs);
     if (!m) throw new Error('Este editor requiere CRS UTM EPSG:326xx o EPSG:327xx.');
@@ -1024,9 +733,7 @@
       if(hdError) console.info('SIGMAD laboratorio: HD maestro no disponible:',hdError);
     }
     originalLayer=new ol.layer.Vector({source:originalSource,style:f=>polygonStyle(f,true),zIndex:10});
-    reviewLayer=new ol.layer.Vector({source:reviewSource,style:f=>
-      fieldPriorityVisibleIds===null || fieldPriorityVisibleIds.has(String(f.get('source_operational_id')||''))
-        ? polygonStyle(f) : null,zIndex:11});
+    reviewLayer=new ol.layer.Vector({source:reviewSource,style:f=>polygonStyle(f),zIndex:11});
     manualLayer=new ol.layer.Vector({source:manualSource,style:manualStyle,zIndex:12});
     layers.push(originalLayer,reviewLayer,manualLayer);
     map=new ol.Map({target:'rv-map',layers,view:new ol.View(viewOptions),
@@ -1077,12 +784,10 @@
     try {
       const data=await getJSON(url('data',uuid));
       mission=data;blockSave=!!(data.review && data.review_source_sha256!==data.source_sha256);
-      unsavedNewIds.clear();$('rv-map-labels').hidden=true;closeContextMenu();
       selected=null;selectedManual=null;mode='select';splitSession=null;undo=[];redo=[];clearMarkedStrokes(true);
       const hdAvailable=await mapFor(data);
       const collection=data.review || originalToDraft(data.original);
       loadReview(collection);
-      restoreMapPosition();
       $('rv-version').textContent=`Revisión V${data.revision_no}`;
       $('rv-manual').replaceChildren(new Option('Sin vínculo MAN',''));
       $('rv-jump-man').replaceChildren(new Option('Ir a una marca MAN…',''));
@@ -1093,8 +798,7 @@
         $('rv-jump-man').add(new Option(`${p.manual_code} · ${p.reason||'por verificar'}`,p.manual_target_uuid));
       }
       flagDirty(false);
-      emit('mission-loaded');
-      try {await loadHistory();} catch(e) {console.warn('No se pudo cargar historial de revisiones:',e);}
+      await loadHistory();
       if (blockSave) alertMsg('La misión original cambió desde la última revisión. Puedes exportar, pero no guardar hasta reconciliar.',true);
       else alertMsg(`${data.title} · ${data.original.features.length} máscaras IA · ${data.manual_targets?.features.length||0} marcas MAN · ${hdAvailable?'ortomosaico maestro HD':'solo vista preliminar'} · Revisión V${data.revision_no}.`,!hdAvailable);
     } catch(e) {alertMsg('No se pudo abrir: '+e.message,true);}
@@ -1121,14 +825,13 @@
     try {
       const data=await getJSON(url('revision',mission.uuid,version));
       if (data.source_sha256!==mission.source_sha256) return alertMsg('La versión anterior se creó con máscaras IA diferentes. Exporta antes de modificar.',true);
-      undo=[];redo=[];unsavedNewIds.clear();clearMarkedStrokes(true);loadReview(data.geojson);flagDirty(true);updateButtons();
+      undo=[];redo=[];clearMarkedStrokes(true);loadReview(data.geojson);flagDirty(true);updateButtons();
       alertMsg(`Versión V${version} cargada como BORRADOR. Si guardas, se creará V${mission.revision_no+1}, sin borrar el historial.`);
     }catch(e){alertMsg('No se pudo recuperar la revisión: '+e.message,true);}
   }
   async function save() {
     if (!mission || busy || blockSave) return;
-    if (mode!=='select') return alertMsg('Termina la herramienta activa antes de guardar.',true);
-    if (markedStrokes.length) return alertMsg('Hay zonas rojas marcadas sin aplicar: elimínalas o cancela la marca antes de guardar.',true);
+    if (mode!=='select') return alertMsg('Termina o cancela el dibujo antes de guardar.',true);
     const reason=$('rv-reason').value.trim();
     if (reason.length<8) return alertMsg('Escribe una justificación de al menos ocho caracteres.',true);
     const data=reviewed();
@@ -1143,7 +846,7 @@
       (splits.get(f.properties.source_operational_id)||0)<2) {
       return alertMsg(`La máscara ${f.properties.source_operational_id} está marcada fusionada, pero tiene menos de dos copas separadas.`,true);
     }
-    busy=true;updateButtons();quickNotice('Guardando avance en SIGMAD…','saving');alertMsg('Guardando revisión versionada…');
+    busy=true;updateButtons();alertMsg('Guardando revisión versionada…');
     try {
       const result=await getJSON(url('save'),{method:'POST',
         headers:{'Content-Type':'application/json','X-CSRF-TOKEN':boot.csrf},
@@ -1151,13 +854,10 @@
           source_sha256:mission.source_sha256,reason,features:data.features})});
       mission.revision_no=result.revision_no;
       $('rv-version').textContent=`Revisión V${result.revision_no}`;
-      $('rv-reason').value='';flagDirty(false);undo=[];redo=[];clearMarkedStrokes(true);unsavedNewIds.clear();
-      saveMapPosition();
-      emit('review-saved');
-      alertMsg(`Guardado confirmado en SIGMAD: V${result.revision_no} · ${result.saved_count} anotaciones. Podrás retomarlas al abrir esta misión.`);
-      quickNotice(`✓ Avance V${result.revision_no} almacenado en el servidor. No implica aprobación científica.`,'saved');
-      try {await loadHistory();} catch(e) {console.warn('Se guardó la revisión; no se pudo actualizar el historial:',e);}
-    }catch(e){alertMsg('No se pudo confirmar el guardado: '+e.message+' · Exporta GeoJSON antes de recargar.',true);}
+      $('rv-reason').value='';flagDirty(false);undo=[];redo=[];clearMarkedStrokes(true);
+      alertMsg(`Guardado correcto: V${result.revision_no} · ${result.saved_count} anotaciones, sin alterar IA original ni datos de campo.`);
+      await loadHistory();
+    }catch(e){alertMsg('No se pudo guardar: '+e.message+' · Exporta GeoJSON antes de recargar.',true);}
     finally{busy=false;updateButtons();}
   }
   function exportGeojson() {
@@ -1170,8 +870,7 @@
       revision_no:mission.revision_no,
       crs:'EPSG:4326',native_mosaic_crs:mission.crs,
       exported_at:new Date().toISOString(),
-      workflow:'human editing; scientific approval stored separately',
-      training_eligible:false,coverage_verified:false,independent_approval_required:true,
+      workflow:'human-reviewed; not a raw AI prediction',
       approved_for_training_statuses:['accepted','edited','added','split']};
     // Solo GeoJSON espacial: YOLO y COCO requieren convertir estas máscaras al sistema pixel del raster.
     const blob=new Blob([JSON.stringify(col,null,2)],{type:'application/geo+json'});
@@ -1212,63 +911,9 @@
       $('rv-brush-size-value').textContent=$('rv-brush-size').value+' px';renderBrushCursor();
     });
     bindBrushOverlay();updateMarkCount();
-    function quickBrush(kind) {
-      const el=$(kind==='add'?'rv-brush-add':kind==='erase'?'rv-brush-erase':'rv-brush-mark');
-      if(el && !el.disabled)el.click();
-      syncQuick();
-    }
-    $('rv-quick-select').addEventListener('click',()=>{
-      if(mode==='brush')turnBrushOff(true);
-      else if(mode==='sam_points')return alertMsg('Cancela primero la sesión SAM.',true);
-      else if(mode!=='select')return alertMsg('Termina o cancela el dibujo antes de navegar.',true);
-      if(modifier?.getActive())modifier.setActive(false);
-      syncQuick();
-    });
-    $('rv-quick-add').addEventListener('click',()=>quickBrush('add'));
-    $('rv-quick-erase').addEventListener('click',()=>quickBrush('erase'));
-    $('rv-quick-mark').addEventListener('click',()=>quickBrush('mark'));
-    $('rv-quick-undo').addEventListener('click',()=>{if(!$('rv-undo').disabled)$('rv-undo').click();});
-    $('rv-quick-redo').addEventListener('click',()=>{if(!$('rv-redo').disabled)$('rv-redo').click();});
-    $('rv-quick-brush-size').addEventListener('input',()=>{
-      $('rv-brush-size').value=$('rv-quick-brush-size').value;
-      $('rv-brush-size').dispatchEvent(new Event('input',{bubbles:true}));
-      $('rv-quick-size-output').textContent=$('rv-quick-brush-size').value+' px';
-    });
-    $('rv-brush-size').addEventListener('input',()=>{
-      $('rv-quick-brush-size').value=$('rv-brush-size').value;
-      $('rv-quick-size-output').textContent=$('rv-brush-size').value+' px';
-    });
-    $('rv-quick-sam-new').addEventListener('click',startNewSam);
-    $('rv-quick-labels').addEventListener('click',openQuickLabels);
-    bindContextMenu();bindFullscreen();
-    $('rv-quick-sam').addEventListener('click',()=>{
-      if(selected && hdTilesReady)openSamRefine();
-      else {$('rv-sam-fold').open=true;alertMsg('Selecciona una copa para refinar o utiliza «Nueva IA» para un árbol omitido.');}
-    });
-    $('rv-quick-sectors').addEventListener('click',()=>{
-      const fold=$('rv-sectors-fold');if(fold){fold.open=true;fold.scrollIntoView({behavior:'smooth',block:'nearest'});}
-    });
-    $('rv-quick-save').addEventListener('click',()=>{
-      if(brushWorking || brushActiveStroke) {quickNotice('Termina el trazo del pincel antes de guardar.','warn');return alertMsg('Termina el trazo del pincel antes de guardar.',true);}
-      if(markedStrokes.length) {quickNotice('Aplica o cancela la marca roja antes de guardar.','warn');return alertMsg('Aplica o cancela primero la zona roja marcada. La marca temporal no se guarda.',true);}
-      if(mode==='brush')turnBrushOff(true);
-      if(mode!=='select') {quickNotice('Termina SAM o el dibujo antes de guardar.','warn');return alertMsg('Termina SAM o el dibujo antes de guardar.',true);}
-      if(!dirty && Number(mission?.revision_no)>0) return alertMsg('No hay cambios nuevos por guardar. Tu revisión anterior está segura.');
-      if(!$('rv-reason').value.trim())$('rv-reason').value='Avance parcial de corrección de copas; pendiente de revisión científica.';
-      void save();
-    });
     window.addEventListener('keydown',e=>{
-      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){
-        e.preventDefault();if(!$('rv-quick-save').disabled)$('rv-quick-save').click();return;
-      }
       const t=e.target?.tagName?.toLowerCase();if(['input','textarea','select'].includes(t)||e.target?.isContentEditable)return;
       if(e.key==='Escape'&&mode==='brush'){turnBrushOff();e.preventDefault();return;}
-      if(!e.ctrlKey&&!e.metaKey&&!e.altKey && !e.repeat){
-        if(e.key.toLowerCase()==='a'){quickBrush('add');e.preventDefault();return;}
-        if(e.key.toLowerCase()==='b'){quickBrush('erase');e.preventDefault();return;}
-        if(e.key.toLowerCase()==='m'){quickBrush('mark');e.preventDefault();return;}
-        if(e.key.toLowerCase()==='n'){$('rv-quick-select').click();e.preventDefault();return;}
-      }
       if((e.ctrlKey||e.metaKey)&&mode==='select'&&e.key.toLowerCase()==='z'){
         e.preventDefault();if(e.shiftKey)doRedo();else doUndo();
       }else if((e.ctrlKey||e.metaKey)&&mode==='select'&&e.key.toLowerCase()==='y'){e.preventDefault();doRedo();}
@@ -1293,48 +938,6 @@
     if (!window.ol || !window.proj4 || !window.SigmadMaskEngine)
       alertMsg('Faltan OpenLayers, proj4 o el motor local de pinceles. Comprueba sus rutas.',true);
   }
-  // SIGMAD V0.11.5: navegación y filtro VISUAL, sin exponer edición ni payload dasométrico.
-  // Una correspondencia candidata no se convierte en decisión científica.
-  window.SIGMAD_FIELD_PRIORITY_HOST = Object.freeze({
-    snapshot(){return {mission_uuid:mission?.uuid||null,analysis_uuid:mission?.analysis_uuid||null,
-      mode,dirty,busy,review_revision:mission?.revision_no||0,
-      selected_id:selected?.get('annotation_uuid')||null};},
-    focusOriginal(id){
-      if(!map||!reviewSource||!mission||busy||mode!=='select')return false;
-      const candidates=reviewSource.getFeatures().filter(f=>String(f.get('source_operational_id')||'')===String(id)
-        && !['rejected','superseded'].includes(f.get('review_status')));
-      if(candidates.length!==1)return false; // Fusión/división: no escoger arbitrariamente.
-      fieldPriorityVisibleIds?.add(String(id));reviewLayer?.changed();
-      chooseFeature(candidates[0]);focusFeature(candidates[0]);return true;
-    },
-    focusGps(lon,lat){
-      if(!map||!mission||busy||mode!=='select'||!Number.isFinite(lon)||!Number.isFinite(lat)||
-         Math.abs(lon)>180||Math.abs(lat)>90)return false;
-      const point=ol.proj.transform([lon,lat],'EPSG:4326',mission.crs);
-      if(!point.every(Number.isFinite))return false;
-      const v=map.getView();v.animate({center:point,zoom:Math.min(v.getMaxZoom(),Math.max(v.getZoom()||0,v.getMaxZoom()-5)),duration:280});
-      return true;
-    },
-    showOnlyOriginalIds(ids){
-      if(!reviewLayer||!mission)return false;
-      if(ids===null){fieldPriorityVisibleIds=null;}
-      else if(Array.isArray(ids)&&ids.length<=1000){fieldPriorityVisibleIds=new Set(ids.map(String));}
-      else return false;
-      reviewLayer.changed();return true;
-    }
-  });
-
-  // Puente mínimo del Gestor de Sectores V0.11.2. Los estados son de sólo lectura;
-  // aprobar e inspeccionar se resuelven en sus controladores, NO en este editor.
-  window.SIGMAD_SECTORS_HOST = Object.freeze({
-    snapshot() {
-      return {map,mission_uuid:mission?.uuid||null,analysis_uuid:mission?.analysis_uuid||null,
-        crs:mission?.crs||null,selected_id:selected?.get('annotation_uuid')||null,
-        selected_feature:selected||null,revision_no:mission?.revision_no||0,
-        source_sha256:mission?.source_sha256||null,dirty,busy,block_save:blockSave,mode};
-    }
-  });
-
   // SIGMAD SAM V0.10: puente limitado entre el editor V0.9.2 y el módulo independiente.
   // Mantener dentro del closure para NO exponer métodos de edición o credenciales fuera de la vista.
   window.SIGMAD_SAM_HOST = Object.freeze({
@@ -1342,42 +945,35 @@
       return {map,mission_uuid:mission?.uuid||null,analysis_uuid:mission?.analysis_uuid||null,
         crs:mission?.crs||null,selected_id:selected?.get('annotation_uuid')||null,
         selected_geometry:selected?.getGeometry()||null,hd_ready:!!hdTilesReady && !!currentMosaicGsd,
-        gsd_m:currentMosaicGsd,sam_action:samActionMode};
+        gsd_m:currentMosaicGsd};
     },
-    beginPoints(kind='refine'){
+    beginPoints(){
       if(mode==='brush')turnBrushOff(true);
-      if(mode!=='select'||!map||!mission||!hdTilesReady||busy||brushWorking||blockSave ||
-         (kind==='refine'&&!selected) || !['refine','new'].includes(kind))
-        throw new Error('Selecciona una copa para refinar o elige Nueva copa con SAM. Requiere mapa HD y herramientas libres.');
+      if(mode!=='select'||!map||!mission||!selected||!hdTilesReady||busy||brushWorking||blockSave)
+        throw new Error('Elige una copa editable, termina otras herramientas y verifica el ortomosaico HD.');
       if(markedStrokes.length) throw new Error('Cancela primero la zona roja marcada con el pincel manual.');
-      if(kind==='refine' && ['rejected','superseded'].includes(selected.get('review_status')))
+      if(['rejected','superseded'].includes(selected.get('review_status')))
         throw new Error('Restaurar primero la copa rechazada o reemplazada.');
-      samActionMode=kind;mode='sam_points';
+      mode='sam_points';
       if(selection)selection.setActive(false);
       if(modifier)modifier.setActive(false);
       $('rv-mode').textContent='Modo: puntos SAM';
       updateButtons();
     },
-    selectCreated(id){
-      const f=reviewSource?.getFeatures().find(f=>f.get('annotation_uuid')===id);
-      if(f && mode==='select') chooseFeature(f);
-    },
     endPoints(){
       if(mode!=='sam_points')return;
-      mode='select';samActionMode=null;
+      mode='select';
       if(selection)selection.setActive(true);
       $('rv-mode').textContent='Modo: seleccionar';
       updateButtons();
     },
     applyCandidate(geometry, metadata){
-      if(mode!=='sam_points'||!mission||!hdTilesReady||busy||brushWorking||blockSave ||
-         (samActionMode==='refine'&&!selected))
+      if(mode!=='sam_points'||!selected||!mission||!hdTilesReady||busy||brushWorking||blockSave)
         throw new Error('La sesión SAM o el editor ya no permite aplicar cambios.');
       if(!geometry || !['Polygon','MultiPolygon'].includes(geometry.getType()))
         throw new Error('SAM devolvió una geometría incompatible.');
-      if (samActionMode==='refine' && ['rejected','superseded'].includes(selected.get('review_status')))
+      if (['rejected','superseded'].includes(selected.get('review_status')))
         throw new Error('La copa fue rechazada o sustituida.');
-      if(!geometryAllowed(geometry))throw new Error('Geometría SAM excede límites seguros del servidor (128 anillos por polígono o 30,000 vértices).');
       const extent=geometry.getExtent();
       if(extent.some(v=>!Number.isFinite(v))||extent[2]<=extent[0]||extent[3]<=extent[1])
         throw new Error('Geometría SAM sin área válida.');
@@ -1392,27 +988,11 @@
       const prompts=(metadata.points||[]).map(p=>`${p.label}:${Math.round(p.x)},${Math.round(p.y)}`).join('|');
       const bounds=(metadata.bounds||[]).map(n=>Number(n).toFixed(3)).join(',');
       const provenance=`[SAM-V010 model=facebook/sam2.1-hiera-small score_NO_CALIBRADO=${score.toFixed(4)} rank=${metadata.rank} sha256=${hash} crop_UTM=${bounds} gsd_m=${Number(metadata.gsd).toFixed(5)} pts=${prompts} source=HD_WEBP human_review=aplicacion_manual_pendiente_de_guardado]`;
-      const note=samActionMode==='refine'?String(selected.get('note')||''):'';
+      const note=String(selected.get('note')||'');
       const newNote=(note ? note+'\n' : '')+provenance;
       if(newNote.length>1000)
-        throw new Error('La nota supera los 1000 caracteres; acorta primero las observaciones.');
-      if(samActionMode==='new') {
-        const overlap=reviewSource.getFeatures().some(f=>!['rejected','superseded'].includes(f.get('review_status')) &&
-          ol.extent.intersects(f.getGeometry().getExtent(),extent));
-        if(overlap && !confirm('La nueva máscara se aproxima o solapa con otras copas existentes. ¿Crear de todas formas? Revisa duplicados antes de aprobar.'))return false;
-      }
+        throw new Error('La nota de esta copa supera 1000 caracteres al incorporar la evidencia SAM. Acórtala primero.');
       backupUndo();
-      if(samActionMode==='new') {
-        const id=crypto.randomUUID();
-        const f=new ol.Feature({geometry});
-        f.setProperties({annotation_uuid:id,source_operational_id:null,review_status:'added',
-          species:'ND',visibility:'ND',boundary_confidence:'ND',manual_target_uuid:selectedManual||null,
-          field_tree_id:'',note:newNote,edit_method:'sam2',brush_strokes:0,brush_added_m2:0,brush_removed_m2:0,sam_provenance:null});
-        reviewSource.addFeature(f);unsavedNewIds.add(id);
-        reviewSource.changed();flagDirty();updateCounts();
-        alertMsg('Nueva copa SAM añadida al borrador, aún sin especie ni aprobación. Guarda avance después de etiquetar.');
-        return id;
-      }
       selected.setGeometry(geometry);
       if(['pending','accepted','edited'].includes(selected.get('review_status')))
         selected.set('review_status','edited');

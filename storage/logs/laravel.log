@@ -1835,3 +1835,39 @@ ERR_NGROK_3200
 #33 Command line code(1): Illuminate/Foundation/Console/Kernel->handle(Object(Symfony/Component/Console/Input/ArgvInput), Object(Symfony/Component/Console/Output/ConsoleOutput))
 #34 {main}
 "} 
+[2026-12-09 03:38:47] local.ERROR: strict_types declaration must be the very first statement in the script {"exception":"[object] (Symfony\\Component\\ErrorHandler\\Error\\FatalError(code: 0): strict_types declaration must be the very first statement in the script at C:/Users/rodri/Downloads/WW_V1/WoodWise_1.0/app/Console/Commands/SigmadMasterAudit.php:4)
+[stacktrace]
+#0 {main}
+"} 
+[2026-12-09 03:38:47] local.ERROR: strict_types declaration must be the very first statement in the script {"exception":"[object] (Symfony\\Component\\ErrorHandler\\Error\\FatalError(code: 0): strict_types declaration must be the very first statement in the script at C:/Users/rodri/Downloads/WW_V1/WoodWise_1.0/app/Console/Commands/SigmadMasterAudit.php:4)
+[stacktrace]
+#0 {main}
+"} 
+[2026-12-09 03:39:45] local.ERROR: strict_types declaration must be the very first statement in the script {"exception":"[object] (Symfony\\Component\\ErrorHandler\\Error\\FatalError(code: 0): strict_types declaration must be the very first statement in the script at C:/Users/rodri/Downloads/WW_V1/WoodWise_1.0/app/Console/Commands/SigmadMasterAudit.php:4)
+[stacktrace]
+#0 {main}
+"} 
+[2026-12-09 03:39:45] local.ERROR: strict_types declaration must be the very first statement in the script {"exception":"[object] (Symfony\\Component\\ErrorHandler\\Error\\FatalError(code: 0): strict_types declaration must be the very first statement in the script at C:/Users/rodri/Downloads/WW_V1/WoodWise_1.0/app/Console/Commands/SigmadMasterAudit.php:4)
+[stacktrace]
+#0 {main}
+"} 
+[2026-12-09 03:40:45] local.ERROR: strict_types declaration must be the very first statement in the script {"exception":"[object] (Symfony\\Component\\ErrorHandler\\Error\\FatalError(code: 0): strict_types declaration must be the very first statement in the script at C:/Users/rodri/Downloads/WW_V1/WoodWise_1.0/app/Console/Commands/SigmadMasterAudit.php:4)
+[stacktrace]
+#0 {main}
+"} 
+[2026-12-09 03:40:45] local.ERROR: strict_types declaration must be the very first statement in the script {"exception":"[object] (Symfony\\Component\\ErrorHandler\\Error\\FatalError(code: 0): strict_types declaration must be the very first statement in the script at C:/Users/rodri/Downloads/WW_V1/WoodWise_1.0/app/Console/Commands/SigmadMasterAudit.php:4)
+[stacktrace]
+#0 {main}
+"} 
+[2026-12-09 03:41:22] local.ERROR: strict_types declaration must be the very first statement in the script {"exception":"[object] (Symfony\\Component\\ErrorHandler\\Error\\FatalError(code: 0): strict_types declaration must be the very first statement in the script at C:/Users/rodri/Downloads/WW_V1/WoodWise_1.0/app/Console/Commands/SigmadMasterAudit.php:4)
+[stacktrace]
+#0 {main}
+"} 
+[2026-12-09 03:41:45] local.ERROR: strict_types declaration must be the very first statement in the script {"exception":"[object] (Symfony\\Component\\ErrorHandler\\Error\\FatalError(code: 0): strict_types declaration must be the very first statement in the script at C:/Users/rodri/Downloads/WW_V1/WoodWise_1.0/app/Console/Commands/SigmadMasterAudit.php:4)
+[stacktrace]
+#0 {main}
+"} 
+[2026-12-09 03:41:45] local.ERROR: strict_types declaration must be the very first statement in the script {"exception":"[object] (Symfony\\Component\\ErrorHandler\\Error\\FatalError(code: 0): strict_types declaration must be the very first statement in the script at C:/Users/rodri/Downloads/WW_V1/WoodWise_1.0/app/Console/Commands/SigmadMasterAudit.php:4)
+[stacktrace]
+#0 {main}
+"} 
