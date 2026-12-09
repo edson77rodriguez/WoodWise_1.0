@@ -215,7 +215,7 @@
 <script src="{{ asset('sigmad-campo-assets/vendor/ol.js') }}" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-split-core.js') }}?v=0125a" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-quality-core.js') }}?v=0126qa1" defer></script>
-<script src="{{ asset('sigmad-master-editor-assets/master-editor.js') }}?v=0128fix1" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-editor.js') }}?v=0128fix2" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-editor-studio.js') }}?v=0123" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-brush.js') }}?v=0124real1" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-split.js') }}?v=0125a" defer></script>

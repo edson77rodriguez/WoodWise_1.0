@@ -13,7 +13,8 @@
     modified:false, dirty:false, snapshot:null, originalProps:null, featureIndex:new Map(), features:[],
     mode:'inspect', filterStatus:'all', filterSpecies:'all', query:'', labels:false, masks:true, showRejected:false,
     maskOpacity:.75, crs:'', extent:[], resolutions:[], viewResolutions:[], format:null, modify:null, draw:null,
-    modifyCollection:null, busy:false, versionedCount:0, invalid:0, outside:0, geometryEditMethod:null };
+    modifyCollection:null, busy:false, versionedCount:0, invalid:0, outside:0, geometryEditMethod:null,
+    formBaseline:null };
 
   const msg = (message, type='info') => {
     $('me-map-tip').textContent = message;
@@ -28,8 +29,12 @@
     let body=null;
     try {body=await response.json();} catch { /* HTML/empty */ }
     if (!response.ok) {
-      const first=body && body.errors && Object.values(body.errors)[0];
-      throw new Error((Array.isArray(first)?first[0]:null) || (body && body.message) || ('HTTP '+response.status));
+      const entries=body?.errors ? Object.entries(body.errors) : [];
+      const errors=entries.map(([field,messages])=>{
+        const detail=Array.isArray(messages)?messages[0]:String(messages||'');
+        return field+': '+detail;
+      }).filter(Boolean);
+      throw new Error(errors.join(' | ') || (body && body.message) || ('HTTP '+response.status));
     }
     return body;
   }
@@ -67,7 +72,7 @@
     return fresh;
   }
   function setDirty(value){state.dirty=!!value;$('me-dirty-dot').hidden=!value;$('me-save').disabled=!value||state.busy;$('me-discard').disabled=!value||state.busy;}
-  function clearSnapshot(){state.snapshot=null;state.originalProps=null;state.modified=false;state.geometryEditMethod=null;setDirty(false);$('me-form-reason').value='';}
+  function clearSnapshot(){state.snapshot=null;state.originalProps=null;state.modified=false;state.geometryEditMethod=null;state.formBaseline=null;setDirty(false);$('me-form-reason').value='';}
   function snapshotOf(feature){return {geometry:feature.getGeometry().clone(),props:{...feature.getProperties()}};}
   function discardQuiet() {
     if(!state.selected||!state.dirty)return;
@@ -143,8 +148,32 @@
     [...$('me-form-status').options].forEach(o=>{
       o.disabled=(o.value==='accepted'&&statusOf(f)!=='accepted')||(o.value==='split'&&statusOf(f)!=='split')||(state.selectedIsNew&&o.value!=='added');
     });
+    // Capturar exactamente los valores MOSTRADOS, también para datos históricos
+    // extensos o con tipos no textuales. Así no se reenvían si no se tocaron.
+    state.formBaseline=attrs();
   }
   function attrs(){return {review_status:$('me-form-status').value,species:$('me-form-species').value,visibility:$('me-form-visibility').value,boundary_confidence:$('me-form-confidence').value,field_tree_id:$('me-form-tree').value,note:$('me-form-note').value};}
+  function attributesChanged(baseline, current, isNew){
+    if(isNew)return {...current};
+    const changed={};
+    for(const [key,value] of Object.entries(current)){
+      if(!baseline || !Object.prototype.hasOwnProperty.call(baseline,key) || baseline[key]!==value)changed[key]=value;
+    }
+    return changed;
+  }
+  function validateChangedText(attributes){
+    for(const [key,limit,description,element] of [
+      ['field_tree_id',80,'Identificador de campo','me-form-tree'],
+      ['note',1000,'Observaciones e incertidumbre','me-form-note']
+    ]){
+      if(!Object.prototype.hasOwnProperty.call(attributes,key))continue;
+      const length=Array.from(attributes[key]).length;
+      if(length>limit){
+        $(element).focus();
+        throw new Error(description+' tiene '+length+' caracteres; el máximo permitido es '+limit+'. Corrige solo este campo o déjalo sin modificar.');
+      }
+    }
+  }
   function areaM2(feature) {
     // El mapa se encuentra en coordenadas UTM (m); área plana por elipses/segmentos.
     const geometry=feature.getGeometry();
@@ -319,7 +348,14 @@
     const isNew=state.selectedIsNew;
     if((isNew||state.modified)&&!geometryInsideMap(f)){alert('La geometría cae fuera de la extensión del ortomosaico. Corrígela antes de guardar.');return;}
     if(!isNew && f.get('review_status')==='accepted'&&state.modified){alert('Esta copa aparece aceptada históricamente. Revisa su estado antes de editarla.');return;}
-    const body={attributes:attrs(),reason,base_sha256:cfg.baseSha};
+    // Enviar SOLO lo modificado. V67 contiene metadatos históricos que no se
+    // deben revalidar, truncar ni sobrescribir cuando se cambia otro campo.
+    const attributes=attributesChanged(state.formBaseline,attrs(),isNew);
+    try{validateChangedText(attributes);}catch(error){alert(error.message);return;}
+    if(!isNew&&!state.modified&&Object.keys(attributes).length===0){
+      setDirty(false);msg('No hay cambios nuevos que guardar.');return;
+    }
+    const body={attributes,reason,base_sha256:cfg.baseSha};
     if(state.modified) body.attributes.edit_method=state.geometryEditMethod||'vertices';
     if(isNew){body.geometry=geometryForServer(f);}else{
       body.annotation_uuid=idOf(f);body.expected_revision=+f.get('master_revision')||0;

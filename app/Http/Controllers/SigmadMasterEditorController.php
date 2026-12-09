@@ -96,8 +96,17 @@ final class SigmadMasterEditorController extends Controller
         }
         foreach (['field_tree_id' => 80, 'note' => 1000] as $key => $max) {
             if (array_key_exists($key, $incoming)) {
-                if (!is_string($incoming[$key]) || mb_strlen($incoming[$key]) > $max) {
-                    throw ValidationException::withMessages([$key => 'Texto no válido o demasiado largo.']);
+                // Solo se comprueban campos recibidos de forma explícita.
+                // Valores heredados de V67 pueden tener longitudes superiores,
+                // pero no deben bloquear un cambio de estado ni ser truncados.
+                if (!is_string($incoming[$key])) {
+                    throw ValidationException::withMessages([$key => 'Debe ser texto; revisa ' . $key . '.']);
+                }
+                $length = mb_strlen($incoming[$key]);
+                if ($length > $max) {
+                    $label = $key === 'note' ? 'Observaciones e incertidumbre' : 'Identificador de campo';
+                    throw ValidationException::withMessages([$key =>
+                        $label . ' contiene ' . $length . ' caracteres y permite hasta ' . $max . '.']);
                 }
                 // No normalizar MAN/Eq: conservar exactamente el valor declarado.
                 $props[$key] = $incoming[$key];
