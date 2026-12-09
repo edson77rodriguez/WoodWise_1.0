@@ -1,0 +1,23 @@
+/* SIGMAD V0.12.4.1 · Controles de acercamiento; no modifica otras pantallas */
+.me-app .me-zoom-detail {
+  border: 1px solid #a5d7c9;
+  background: #e3f5ef;
+  color: #08665d;
+  font-weight: 820;
+  border-radius: 9px;
+  padding-inline: 11px;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.5);
+}
+.me-app .me-zoom-detail:hover { background: #d3eee5; color:#034940; }
+.me-app .me-zoom-native { border: 1px solid #d7e4e1; background: #f6faf9; color: #536f76; border-radius: 9px; }
+.me-app .me-zoom-native:disabled { opacity: .42; }
+.me-app .me-zoom-badge { color: #7c521b; background: rgba(255,247,224,.97); border: 1px solid #e9d3a7; font-size: 10px; max-width: 260px; font-weight: 850; }
+.me-app .me-map-corner-top { flex-wrap: wrap; max-width: calc(100% - 18px); }
+@media (min-width: 1180px) and (max-width: 1560px) {
+  .me-app .me-zoom-detail span, .me-app .me-zoom-native span { display: inline !important; }
+}
+@media (max-width: 790px) {
+  .me-app .me-zoom-detail span, .me-app .me-zoom-native span { display: none; }
+  .me-app .me-zoom-detail, .me-app .me-zoom-native { min-width: 33px; padding-inline: 7px; }
+  .me-app .me-zoom-badge { font-size: 9px; }
+}

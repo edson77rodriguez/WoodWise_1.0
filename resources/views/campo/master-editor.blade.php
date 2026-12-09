@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-editor.css') }}?v=0122">
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-editor-studio.css') }}?v=0123">
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-brush.css') }}?v=0124real1">
+<link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-editor-zoom.css') }}?v=0124zoom1">
 @endpush
 
 @section('content')
@@ -59,12 +60,12 @@
             <button id="me-layout-explorer" class="me-tool me-panel-toggle" type="button" aria-pressed="true" title="Mostrar u ocultar explorador (Alt + 1)">☷ <span>Explorador</span></button>
             <button id="me-layout-inspector" class="me-tool me-panel-toggle" type="button" aria-pressed="true" title="Mostrar u ocultar inspector (Alt + 2)">▤ <span>Inspector</span></button>
           </div>
-          <button id="me-toggle-labels" class="me-tool" type="button" aria-pressed="false"># <span>IDs</span></button><button id="me-toggle-masks" class="me-tool is-active" type="button" aria-pressed="true">◈ <span>Máscaras</span></button><button id="me-fit" class="me-tool" type="button">⛶ <span>Área</span></button><button id="me-zoom-in" class="me-tool" type="button">＋</button><button id="me-zoom-out" class="me-tool" type="button">−</button></div>
+          <button id="me-toggle-labels" class="me-tool" type="button" aria-pressed="false"># <span>IDs</span></button><button id="me-toggle-masks" class="me-tool is-active" type="button" aria-pressed="true">◈ <span>Máscaras</span></button><button id="me-fit" class="me-tool" type="button">⛶ <span>Área</span></button><button id="me-zoom-in" class="me-tool" type="button" title="Acercar un nivel">＋</button><button id="me-zoom-out" class="me-tool" type="button" title="Alejar un nivel">−</button><button id="me-zoom-detail" class="me-tool me-zoom-detail" type="button" title="Acercar hasta 16 veces sobre el último nivel nativo (ampliación digital)">⌕ <span>Detalle ×16</span></button><button id="me-zoom-native" class="me-tool me-zoom-native" type="button" title="Volver al nivel de resolución nativa del ortomosaico" disabled>↩ <span>Nativo</span></button></div>
       </div>
 
       <div class="me-map-wrap" id="me-map-wrap">
         <div id="me-map" tabindex="0" aria-label="Ortomosaico HD y anotaciones del análisis"></div>
-        <div class="me-map-corner me-map-corner-top"><span class="me-layer-indicator"><span></span> ORTOMOSAICO HD</span><span id="me-crs">UTM: cargando</span></div>
+        <div class="me-map-corner me-map-corner-top"><span class="me-layer-indicator"><span></span> ORTOMOSAICO HD</span><span id="me-crs">UTM: cargando</span><span id="me-zoom-badge" class="me-zoom-badge" hidden>ZOOM DIGITAL</span></div>
         <div class="me-map-corner me-map-corner-bottom"><span id="me-map-coords">Coordenadas UTM: —</span><span id="me-map-scale">Escala: —</span></div>
         <div class="me-map-tip" id="me-map-tip">Preparando ortomosaico y anotaciones...</div>
         <div class="me-map-legend"><div><i class="me-dot me-dot-gray"></i> Pendiente</div><div><i class="me-dot me-dot-teal"></i> Editada</div><div><i class="me-dot me-dot-purple"></i> Nueva</div><div><i class="me-dot me-dot-amber"></i> Fusión</div><div><i class="me-dot me-dot-red"></i> Rechazada</div></div>
@@ -121,7 +122,7 @@
 <script>window.SIGMAD_MASTER_EDITOR_CONFIG = @json($config);</script>
 <script src="{{ asset('sigmad-campo-assets/vendor/proj4.js') }}" defer></script>
 <script src="{{ asset('sigmad-campo-assets/vendor/ol.js') }}" defer></script>
-<script src="{{ asset('sigmad-master-editor-assets/master-editor.js') }}?v=0124real1" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-editor.js') }}?v=0124zoom1" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-editor-studio.js') }}?v=0123" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-brush.js') }}?v=0124real1" defer></script>
 @endsection

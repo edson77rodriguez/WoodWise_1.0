@@ -12,7 +12,7 @@
   const state = { map:null, vector:null, source:null, draftSource:null, selected:null, selectedIsNew:false,
     modified:false, dirty:false, snapshot:null, originalProps:null, featureIndex:new Map(), features:[],
     mode:'inspect', filterStatus:'all', filterSpecies:'all', query:'', labels:false, masks:true,
-    maskOpacity:.75, crs:'', extent:[], resolutions:[], format:null, modify:null, draw:null,
+    maskOpacity:.75, crs:'', extent:[], resolutions:[], viewResolutions:[], format:null, modify:null, draw:null,
     modifyCollection:null, busy:false, versionedCount:0, invalid:0, outside:0, geometryEditMethod:null };
 
   const msg = (message, type='info') => {
@@ -90,7 +90,25 @@
     }
     updateSelection();renderList();
   }
-  function zoomLimit(){return Math.max(0,state.resolutions.length-1);}
+  // V0.12.4.1: el pincel y las teselas siguen usando la resolución NATIVA.
+  // La vista agrega 4 niveles digitales (×2, ×4, ×8, ×16) sin solicitar
+  // imágenes z inexistentes ni alterar el tamaño de celda del pincel.
+  function zoomLimit(){return Math.max(0,state.viewResolutions.length-1);}
+  function zoomToDetail(){
+    if(!state.map)return;
+    const view=state.map.getView();
+    const location=state.selected
+      ? ol.extent.getCenter(state.selected.getGeometry().getExtent())
+      : view.getCenter();
+    view.animate({center:location,zoom:zoomLimit(),duration:220});
+  }
+  function zoomToNative(){
+    if(!state.map)return;
+    const view=state.map.getView();
+    const nativeMax=Math.max(0,state.resolutions.length-1);
+    const zoom=Math.min(view.getZoom()||0,nativeMax);
+    view.animate({zoom,duration:200});
+  }
   function fitFeature(f){state.map.getView().fit(f.getGeometry().getExtent(),{size:state.map.getSize(),padding:[95,100,95,100],duration:250,maxZoom:Math.max(0,zoomLimit()-1)});}
   function fillForm(f){
     const p=f.getProperties();
@@ -243,6 +261,8 @@
     $('me-fit').addEventListener('click',()=>state.map.getView().fit(state.extent,{size:state.map.getSize(),padding:[22,22,22,22],duration:250}));
     $('me-zoom-in').addEventListener('click',()=>state.map.getView().setZoom(Math.min(zoomLimit(),(state.map.getView().getZoom()||0)+1)));
     $('me-zoom-out').addEventListener('click',()=>state.map.getView().setZoom(Math.max(0,(state.map.getView().getZoom()||0)-1)));
+    $('me-zoom-detail').addEventListener('click',zoomToDetail);
+    $('me-zoom-native').addEventListener('click',zoomToNative);
     $('me-mask-opacity').addEventListener('input',evt=>{state.maskOpacity=(+evt.target.value)/100;$('me-mask-opacity-label').textContent=evt.target.value+'%';state.vector.changed();});
     $('me-toggle-labels').addEventListener('click',()=>{state.labels=!state.labels;$('me-toggle-labels').classList.toggle('is-active',state.labels);$('me-toggle-labels').setAttribute('aria-pressed',String(state.labels));state.vector.changed();});
     $('me-toggle-masks').addEventListener('click',()=>{state.masks=!state.masks;$('me-toggle-masks').classList.toggle('is-active',state.masks);$('me-toggle-masks').setAttribute('aria-pressed',String(state.masks));state.vector.setVisible(state.masks);});
@@ -257,6 +277,12 @@
     if(changes.base_sha256!==cfg.baseSha)throw Error('La capa de ediciones no coincide con el hash maestro.');
     if(!/^EPSG:(326|327)\d{2}$/.test(m.crs||'')||!Array.isArray(m.extent)||m.extent.length!==4||!Array.isArray(m.origin)||m.origin.length!==2||!Array.isArray(m.resolutions)||!m.resolutions.length||!Array.isArray(base.features)||base.features.length!==cfg.expectedCount){throw Error('Manifiesto UTM o geometrías base incompatibles.');}
     state.crs=m.crs;state.extent=m.extent.map(Number);state.resolutions=m.resolutions.map(Number);state.format=new ol.format.GeoJSON();
+    if(state.resolutions.some((r,i)=>r<=0||(i>0&&r>=state.resolutions[i-1])))
+      throw Error('Resoluciones nativas del HD inválidas: se requiere orden decreciente.');
+    // Ampliación de PANTALLA exclusivamente. state.resolutions conserva las
+    // resoluciones de teselas y los cálculos métricos del pincel sin cambios.
+    state.viewResolutions=state.resolutions.slice();
+    for(let i=0;i<4;i++)state.viewResolutions.push(state.viewResolutions.at(-1)/2);
     if([...state.extent,...m.origin,...state.resolutions].some(n=>!Number.isFinite(Number(n))))throw Error('Valores geoespaciales no numéricos.');
     const epsg=+m.crs.split(':')[1],zone=epsg%100;if(zone<1||zone>60)throw Error('Zona UTM incorrecta.');
     proj4.defs(state.crs,'+proj=utm +zone='+zone+(epsg>=32700?' +south':'')+' +datum=WGS84 +units=m +no_defs');
@@ -291,7 +317,7 @@
     }
     state.vector=new ol.layer.Vector({source:state.source,style:styleFor,updateWhileInteracting:false});
     const draftLayer=new ol.layer.Vector({source:state.draftSource,style:new ol.style.Style({stroke:new ol.style.Stroke({color:'#ffd05b',width:3}),fill:new ol.style.Fill({color:'rgba(255,208,91,.16)'})})});
-    state.map=new ol.Map({target:'me-map',layers:[new ol.layer.Tile({source:tiles}),state.vector,draftLayer],view:new ol.View({projection,center:ol.extent.getCenter(state.extent),resolutions:state.resolutions,zoom:0,extent:state.extent})});
+    state.map=new ol.Map({target:'me-map',layers:[new ol.layer.Tile({source:tiles}),state.vector,draftLayer],view:new ol.View({projection,center:ol.extent.getCenter(state.extent),resolutions:state.viewResolutions,zoom:0,extent:state.extent})});
     // V0.12.3: actualización segura del mapa al ampliar/contraer paneles.
     window.addEventListener('sigmad:workspace:resize',()=>{if(state.map)state.map.updateSize();});
     state.modifyCollection=new ol.Collection();state.modify=new ol.interaction.Modify({features:state.modifyCollection});state.modify.setActive(false);state.map.addInteraction(state.modify);
@@ -304,12 +330,24 @@
       if(found)selectFeature(found,false);
     });
     state.map.on('pointermove',evt=>{const c=evt.coordinate;if(!c)return;$('me-map-coords').textContent='UTM: '+c[0].toFixed(1)+' E / '+c[1].toFixed(1)+' N';});
-    state.map.getView().on('change:resolution',()=>{const r=state.map.getView().getResolution();$('me-map-scale').textContent='Resolución: '+(r*100).toFixed(1)+' cm/píxel de pantalla';});
+    state.map.getView().on('change:resolution',()=>{
+      const r=state.map.getView().getResolution();
+      if(!Number.isFinite(r)||r<=0)return;
+      const nativeMin=state.resolutions.at(-1);
+      const factor=nativeMin/r;
+      const digitallyEnlarged=factor>1.05;
+      $('me-map-scale').textContent='Pantalla: '+(r*100).toFixed(2)+' cm/px'+(digitallyEnlarged?' · ampliación digital ×'+factor.toFixed(1):' · resolución nativa');
+      const label=$('me-zoom-badge');
+      label.hidden=!digitallyEnlarged;
+      if(digitallyEnlarged)label.textContent='ZOOM DIGITAL ×'+factor.toFixed(1)+' · sin detalle fotográfico adicional';
+      $('me-zoom-native').disabled=!digitallyEnlarged;
+    });
     tiles.on('tileloaderror',()=>alertBox('Algunas teselas HD no pudieron cargarse; revisa la consola y la ruta de mosaicos.'));
     // El pincel obtiene acceso limitado al estado sin duplicar el editor ni su persistencia.
     window.SIGMAD_MASTER_BRUSH_BRIDGE = Object.freeze({state, switchMode, setDirty, updateMetrics, msg, alertBox});
     window.dispatchEvent(new Event('sigmad:master:brush-bridge'));
     bindControls();renderList();updateStats();state.map.getView().fit(state.extent,{size:state.map.getSize(),padding:[23,23,23,23]});
+    state.map.getView().dispatchEvent('change:resolution');
     $('me-crs').textContent=state.crs;
     if(state.invalid||state.outside)alertBox('Geometrías no representables: '+state.invalid+' · Fuera de la extensión: '+state.outside+'. Valida coordenadas antes de editar.');
     msg('Laboratorio listo: '+state.features.length+' copas · Selecciona una para comenzar.');
