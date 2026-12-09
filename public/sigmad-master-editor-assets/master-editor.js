@@ -11,7 +11,7 @@
   const statusNames = {pending:'Pendiente',edited:'Corregida',added:'Añadida',split:'Fusión',rejected:'Rechazada',accepted:'Aceptada',superseded:'Padre sustituido'};
   const state = { map:null, vector:null, source:null, draftSource:null, selected:null, selectedIsNew:false,
     modified:false, dirty:false, snapshot:null, originalProps:null, featureIndex:new Map(), features:[],
-    mode:'inspect', filterStatus:'all', filterSpecies:'all', query:'', labels:false, masks:true,
+    mode:'inspect', filterStatus:'all', filterSpecies:'all', query:'', labels:false, masks:true, showRejected:false,
     maskOpacity:.75, crs:'', extent:[], resolutions:[], viewResolutions:[], format:null, modify:null, draw:null,
     modifyCollection:null, busy:false, versionedCount:0, invalid:0, outside:0, geometryEditMethod:null };
 
@@ -54,7 +54,7 @@
     return original||'NUEVA COPA';
   }
   function statusOf(f){return String(f?.get('review_status')||'pending');}
-  function filtered(f){return (state.filterStatus==='all'||state.filterStatus===statusOf(f)) && (state.filterSpecies==='all'||state.filterSpecies===(f.get('species')||'ND')) && (!state.query||[labelOf(f),f.get('annotation_uuid'),f.get('field_tree_id')].some(v=>String(v||'').toLowerCase().includes(state.query)));}
+  function filtered(f){return (state.showRejected||state.filterStatus==='rejected'||state.filterStatus!=='all'||statusOf(f)!=='rejected') && (state.filterStatus==='all'||state.filterStatus===statusOf(f)) && (state.filterSpecies==='all'||state.filterSpecies===(f.get('species')||'ND')) && (!state.query||[labelOf(f),f.get('annotation_uuid'),f.get('field_tree_id')].some(v=>String(v||'').toLowerCase().includes(state.query)));}
   function addToIndex(feature){const id=idOf(feature);if(!id)throw Error('Anotación sin UUID'); if(state.featureIndex.has(id))throw Error('UUID duplicado '+id);state.featureIndex.set(id,feature);state.features.push(feature);}
   function rebuildFeatureFromServer(raw) {
     const fresh=featureFromRaw(raw);
@@ -81,9 +81,13 @@
   function allowLeave(){if(!state.dirty)return true;if(!window.confirm('Esta copa tiene cambios sin guardar. ¿Descartarlos y continuar?'))return false;discardQuiet();return true;}
   function updateSelection(){state.modifyCollection.clear();if(state.selected && !state.selectedIsNew && state.mode==='vertices')state.modifyCollection.push(state.selected);state.vector.changed();}
   function selectFeature(feature, focus=false) {
-    if(state.selected===feature)return;
+    if(state.selected===feature && (feature!==null || $('me-selected-panel').hidden))return;
     if(!allowLeave())return;
     state.selected=feature;state.selectedIsNew=!!feature?.get('_newDraft');
+    if(feature&&statusOf(feature)==='rejected'&&!state.showRejected&&state.filterStatus!=='rejected'){
+      state.showRejected=true;$('me-show-rejected').checked=true;
+    }
+    $('me-delete-quick').disabled=!feature||state.selectedIsNew||['rejected','superseded'].includes(statusOf(feature));
     clearSnapshot();
     $('me-empty').hidden=!!feature;
     $('me-selected-panel').hidden=!feature;
@@ -93,6 +97,7 @@
       if(focus)fitFeature(feature);
       refreshHistory();
     }
+    if(!feature)$('me-delete-quick').disabled=true;
     updateSelection();renderList();
     window.dispatchEvent(new CustomEvent('sigmad:master:selection-changed', {
       detail: {annotation_uuid: feature?String(feature.get('annotation_uuid')||''):null}
@@ -126,7 +131,8 @@
     $('me-form-status').value=statusOf(f);
     const archived=statusOf(f)==='superseded';
     for(const id of ['me-form-status','me-form-species','me-form-visibility','me-form-confidence','me-form-tree','me-form-note']) $(id).disabled=archived;
-    $('me-brush-reject').disabled=archived;
+    $('me-delete-crown').disabled=archived||statusOf(f)==='rejected'||state.selectedIsNew;
+    $('me-delete-quick').disabled=archived||statusOf(f)==='rejected'||state.selectedIsNew;
     $('me-save').disabled=archived;
     $('me-form-species').value=p.species||'ND';
     $('me-form-visibility').value=p.visibility||'ND';
@@ -231,6 +237,81 @@
       const saved=rebuildFeatureFromServer(response.feature);state.selected=null;selectFeature(saved,true);updateStats();renderList();msg('Restauración registrada como versión '+response.revision_no+'.');
     }catch(e){msg('No se pudo restaurar: '+e.message,'error');alert(e.message);}finally{state.busy=false;}
   }
+  // V0.12.8.1: retiro lógico. No se envía geometría, no se pierden etiquetas de campo
+  // ni se hace un DELETE SQL. Se persiste como nueva revisión de la misma copa.
+  function openDeleteDialog(){
+    const f=state.selected;
+    if(!f){alert('Selecciona una copa para eliminarla.');return;}
+    if(state.selectedIsNew){
+      if(confirm('¿Descartar esta copa NUEVA que todavía no has guardado?')){
+        discardQuiet();selectFeature(null,false);
+      }
+      return;
+    }
+    if(state.busy)return;
+    if(state.dirty){
+      alert('Hay modificaciones sin guardar. Guárdalas o descártalas antes de eliminar la copa para evitar perder trabajo.');
+      return;
+    }
+    if(state.mode!=='inspect')switchMode('inspect');
+    const st=statusOf(f);
+    if(st==='superseded'){
+      alert('Este padre ya está archivado por división. Revisa sus copas hijas.');return;
+    }
+    if(st==='rejected'){
+      msg('Esta copa ya está rechazada. Puedes consultar el historial para restaurarla.');return;
+    }
+    $('me-delete-identity').textContent=labelOf(f)+' · '+idOf(f);
+    $('me-delete-reason').value='';
+    $('me-delete-feedback').textContent='La operación no borrará la geometría original ni sus revisiones.';
+    $('me-delete-confirm').disabled=false;
+    $('me-delete-dialog').showModal();
+    $('me-delete-reason').focus();
+  }
+  async function confirmDelete(){
+    const f=state.selected;
+    if(!f||state.selectedIsNew||state.busy||state.dirty)return;
+    const reason=$('me-delete-reason').value.trim();
+    if(reason.length<8){
+      $('me-delete-feedback').textContent='Escribe un motivo real de al menos ocho caracteres.';
+      $('me-delete-reason').focus();return;
+    }
+    const id=idOf(f);
+    const revision=+f.get('master_revision')||0;
+    state.busy=true;
+    $('me-delete-confirm').disabled=true;
+    $('me-delete-cancel').disabled=true;
+    $('me-delete-feedback').textContent='Registrando rechazo en el servidor…';
+    try{
+      const reply=await api(cfg.rejectUrl,{method:'POST',body:JSON.stringify({
+        annotation_uuid:id,expected_revision:revision,base_sha256:cfg.baseSha,reason
+      })});
+      // Una respuesta 200 con feature persistida es obligatoria: nunca ocultar
+      // si el servidor falla o la versión no coincide.
+      if(!reply||!reply.feature||statusOf(featureFromRaw(reply.feature))!=='rejected'){
+        throw Error('El servidor no confirmó el estado rechazado de esta copa.');
+      }
+      const saved=rebuildFeatureFromServer(reply.feature);
+      state.selected=null;state.selectedIsNew=false;clearSnapshot();
+      if(state.showRejected||state.filterStatus==='rejected')selectFeature(saved,false);
+      else selectFeature(null,false);
+      updateStats();renderList();state.vector.changed();
+      $('me-delete-dialog').close();
+      msg('Copa '+(saved.get('source_operational_id')||id.slice(-8))+
+        ' eliminada de la vista activa y registrada como versión '+reply.revision_no+
+        '. Puedes recuperarla desde el filtro Rechazadas y su historial.');
+    }catch(error){
+      const text='No se pudo eliminar: '+error.message;
+      $('me-delete-feedback').textContent=text;
+      msg(text,'error');
+      alert('La copa NO se eliminó. '+error.message+'\nLos datos siguen intactos.');
+    }finally{
+      state.busy=false;
+      $('me-delete-cancel').disabled=false;
+      $('me-delete-confirm').disabled=false;
+    }
+  }
+
   async function save(){
     const f=state.selected;if(!f||!state.dirty||state.busy)return;
     const reason=$('me-form-reason').value.trim();
@@ -250,8 +331,13 @@
       if(isNew)state.draftSource.removeFeature(f);
       const saved=rebuildFeatureFromServer(response.feature);
       state.selected=null;state.selectedIsNew=false;clearSnapshot();
-      selectFeature(saved,false);updateStats();renderList();
-      msg('Copa guardada como versión '+response.revision_no+'. El registro NO queda aprobado para entrenamiento.');
+      if(statusOf(saved)==='rejected'&&!state.showRejected&&state.filterStatus!=='rejected'){
+        selectFeature(null,false);
+      } else {selectFeature(saved,false);}
+      updateStats();renderList();state.vector.changed();
+      msg(statusOf(saved)==='rejected'
+        ? 'Rechazo guardado como versión '+response.revision_no+'. Copa oculta del inventario activo; sigue disponible en el filtro Rechazadas.'
+        : 'Copa guardada como versión '+response.revision_no+'. El registro NO queda aprobado para entrenamiento.');
     }catch(e){msg('Error guardando: '+e.message,'error');alert('No se guardó la modificación.\n'+e.message+'\nTus cambios siguen en pantalla.');}
     finally{state.busy=false;$('me-save').textContent='Guardar esta copa';setDirty(state.dirty);}
   }
@@ -267,6 +353,17 @@
     $('me-undo').addEventListener('click',()=>{if(state.dirty&&confirm('Descartar el borrador de esta copa?')){discardQuiet();msg('Borrador descartado; no se modificó el historial.');}});
     $('me-discard').addEventListener('click',()=>{if(state.dirty&&confirm('Descartar cambios no guardados?')){discardQuiet();msg('Cambios locales descartados.');}});
     $('me-save').addEventListener('click',save);
+    $('me-show-rejected').addEventListener('change', event=>{
+      state.showRejected=!!event.target.checked;
+      renderList();state.vector.changed();
+      msg(state.showRejected?'Mostrando también las máscaras rechazadas.':'Máscaras rechazadas ocultas de la vista activa.');
+    });
+    $('me-delete-crown').addEventListener('click',openDeleteDialog);
+    $('me-delete-quick').addEventListener('click',openDeleteDialog);
+    $('me-delete-cancel').addEventListener('click',()=>{if(!state.busy)$('me-delete-dialog').close();});
+    $('me-delete-confirm').addEventListener('click',confirmDelete);
+    $('me-delete-dialog').addEventListener('close',()=>{if(!state.busy)$('me-delete-reason').value='';});
+    $('me-delete-dialog').addEventListener('cancel',event=>{if(state.busy)event.preventDefault();});
     $('me-refresh-history').addEventListener('click',refreshHistory);
     for(const id of ['me-form-status','me-form-species','me-form-visibility','me-form-confidence','me-form-tree','me-form-note']){
       $(id).addEventListener('input',()=>{if(state.selected)setDirty(true);});

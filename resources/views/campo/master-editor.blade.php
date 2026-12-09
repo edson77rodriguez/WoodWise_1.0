@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-quality.css') }}?v=0126qa1">
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-geometry-review.css') }}?v=0127a">
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-field-dataset.css') }}?v=0128a">
+<link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-delete.css') }}?v=0128fix1">
 @endpush
 
 @section('content')
@@ -48,6 +49,7 @@
       <label class="me-search-wrap"><span aria-hidden="true">⌕</span><input id="me-search" type="search" placeholder="OBJ_075, MAN-0041, Eq10055..." autocomplete="off" aria-label="Buscar anotación"></label>
       <div class="me-filter-wrap"><select id="me-status-filter" aria-label="Filtrar estado"><option value="all">Todos los estados</option><option value="pending">Pendientes</option><option value="edited">Corregidas</option><option value="added">Añadidas</option><option value="split">Fusiones por revisar</option><option value="rejected">Rechazadas</option><option value="accepted">Aceptadas históricas</option><option value="superseded">Padres sustituidos</option></select><select id="me-species-filter" aria-label="Filtrar especie"><option value="all">Todas las especies</option><option value="PL">Pinus lawsonii</option><option value="QR">Quercus rugosa</option><option value="O">Otra</option><option value="ND">No determinada</option></select></div>
       <div class="me-list-toolbar"><span id="me-visible-label">Cargando...</span><button id="me-clear-filters" type="button">Restablecer</button></div>
+      <label class="me-show-rejected"><input id="me-show-rejected" type="checkbox"> Mostrar rechazadas / eliminadas</label>
       <div class="me-crown-list" id="me-crown-list" role="list" aria-label="Lista de copas"></div>
       <div class="me-sidebar-foot"><span class="me-dot me-dot-teal"></span> Selecciona una copa para editar sus vértices o atributos. <strong>Guardar no aprueba.</strong></div>
     </aside>
@@ -64,6 +66,7 @@
             <button id="me-layout-explorer" class="me-tool me-panel-toggle" type="button" aria-pressed="true" title="Mostrar u ocultar explorador (Alt + 1)">☷ <span>Explorador</span></button>
             <button id="me-layout-inspector" class="me-tool me-panel-toggle" type="button" aria-pressed="true" title="Mostrar u ocultar inspector (Alt + 2)">▤ <span>Inspector</span></button>
           </div>
+          <button id="me-delete-quick" class="me-tool me-delete-quick" type="button" title="Eliminar copa seleccionada (guardado directo, con motivo)" disabled>✕ <span>Eliminar copa</span></button>
           <button id="me-qa-launch" class="me-tool me-qa-launch" type="button" aria-expanded="false" aria-controls="me-qa-panel" title="Auditoría científica exploratoria de máscaras">◎ <span>Auditoría QA</span></button>
           <button id="me-toggle-labels" class="me-tool" type="button" aria-pressed="false"># <span>IDs</span></button><button id="me-toggle-masks" class="me-tool is-active" type="button" aria-pressed="true">◈ <span>Máscaras</span></button><button id="me-fit" class="me-tool" type="button">⛶ <span>Área</span></button><button id="me-zoom-in" class="me-tool" type="button" title="Acercar un nivel">＋</button><button id="me-zoom-out" class="me-tool" type="button" title="Alejar un nivel">−</button><button id="me-zoom-detail" class="me-tool me-zoom-detail" type="button" title="Acercar hasta 16 veces sobre el último nivel nativo (ampliación digital)">⌕ <span>Detalle ×16</span></button><button id="me-zoom-native" class="me-tool me-zoom-native" type="button" title="Volver al nivel de resolución nativa del ortomosaico" disabled>↩ <span>Nativo</span></button></div>
       </div>
@@ -149,8 +152,8 @@
           <div class="me-field"><label for="me-form-reason">Motivo del guardado <em>obligatorio</em></label><textarea id="me-form-reason" rows="2" maxlength="1000" placeholder="Qué cambió y por qué (mínimo 8 caracteres)"></textarea></div>
           <div class="me-form-actions"><button id="me-save" class="me-btn me-btn-primary" type="button" disabled>Guardar esta copa</button><button id="me-discard" class="me-btn me-btn-secondary" type="button" disabled>Descartar</button></div>
         </div>
-        <button id="me-brush-reject" class="me-brush-reject" type="button">Rechazar máscara seleccionada</button>
-        <p class="me-brush-warning">Rechazar no elimina geometrías ni evidencia. Exige guardar una revisión con motivo.</p>
+        <button id="me-delete-crown" class="me-brush-reject me-delete-action" type="button" disabled>✕ Eliminar copa seleccionada</button>
+        <p class="me-brush-warning">Elimina la copa de la vista activa con guardado inmediato y motivo obligatorio. Su geometría original y el historial permanecen disponibles.</p>
         <!-- SIGMAD V0.12.8 — dictamen visual independiente y versionado. -->
         <section id="me-geometry-review" class="me-gr-panel" aria-label="Revisión geométrica científica">
           <div class="me-gr-head"><div><span class="me-kicker">SIGMAD / DICTAMEN DE GEOMETRÍA</span><h3>Revisión científica controlada</h3></div><span id="me-gr-state" class="me-gr-status">Sin dictamen</span></div>
@@ -190,6 +193,15 @@
     <div class="me-resize-handle me-resize-left" id="me-resize-left" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Ajustar anchura del explorador" title="Arrastra para redimensionar · doble clic para restablecer"></div>
     <div class="me-resize-handle me-resize-right" id="me-resize-right" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Ajustar anchura del inspector" title="Arrastra para redimensionar · doble clic para restablecer"></div>
   </div>
+  <dialog id="me-delete-dialog" class="me-delete-dialog" aria-labelledby="me-delete-title">
+    <div class="me-delete-heading"><span class="me-delete-mark">✕</span><div><span class="me-kicker">OPERACIÓN AUDITADA</span><h2 id="me-delete-title">Eliminar copa del inventario activo</h2></div></div>
+    <p>La copa <strong id="me-delete-identity">—</strong> se marcará como <strong>Rechazada</strong>, dejará de mostrarse en el mapa y la lista activa y se registrará una nueva versión.</p>
+    <p><strong>No se borra su geometría original.</strong> Puedes consultar el filtro «Rechazadas» y restaurar una versión anterior desde el historial.</p>
+    <label for="me-delete-reason" class="me-delete-label">Motivo técnico del rechazo (mínimo 8 caracteres)</label>
+    <textarea id="me-delete-reason" rows="3" maxlength="1000" placeholder="Ej. Detección sobre sombra, no corresponde a una copa individual..."></textarea>
+    <p id="me-delete-feedback" class="me-delete-feedback" role="status"></p>
+    <div class="me-delete-buttons"><button id="me-delete-cancel" type="button">Cancelar</button><button id="me-delete-confirm" type="button" class="me-delete-danger">Confirmar eliminación</button></div>
+  </dialog>
   <dialog id="me-layout-help-dialog" class="me-layout-dialog" aria-labelledby="me-layout-help-title">
     <div class="me-dialog-head"><div><span class="me-kicker">ESPACIO DE TRABAJO</span><h2 id="me-layout-help-title">Atajos del laboratorio</h2></div><button type="button" id="me-layout-help-close" class="me-dialog-close" aria-label="Cerrar ayuda">✕</button></div>
     <div class="me-shortcut-list"><div><span>Mapa grande</span><kbd>Alt</kbd> + <kbd>M</kbd></div><div><span>Pantalla completa</span><kbd>Alt</kbd> + <kbd>F</kbd></div><div><span>Explorador</span><kbd>Alt</kbd> + <kbd>1</kbd></div><div><span>Inspector</span><kbd>Alt</kbd> + <kbd>2</kbd></div><div><span>Buscar copa</span><kbd>Alt</kbd> + <kbd>B</kbd></div><div><span>Regresar a selección</span><kbd>Esc</kbd></div></div>
@@ -203,7 +215,7 @@
 <script src="{{ asset('sigmad-campo-assets/vendor/ol.js') }}" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-split-core.js') }}?v=0125a" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-quality-core.js') }}?v=0126qa1" defer></script>
-<script src="{{ asset('sigmad-master-editor-assets/master-editor.js') }}?v=0126qa1" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-editor.js') }}?v=0128fix1" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-editor-studio.js') }}?v=0123" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-brush.js') }}?v=0124real1" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-split.js') }}?v=0125a" defer></script>

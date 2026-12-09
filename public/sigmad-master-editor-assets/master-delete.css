@@ -1,0 +1,25 @@
+/* SIGMAD V0.12.8.1 · Retiro lógico auditable de copas; contraste y UX responsiva */
+.me-app .me-delete-quick{background:#fff5f4;color:#a64141;border:1px solid #f2cecb;font-weight:800}
+.me-app .me-delete-quick:hover:not(:disabled){background:#ffe6e4;color:#8d2727;border-color:#eab7b1}
+.me-app .me-delete-quick:disabled,.me-app .me-delete-action:disabled{opacity:.45;cursor:not-allowed}
+.me-app .me-delete-action{width:100%;margin:8px 0 2px;background:#fff4f2;color:#a13b3b;border:1px solid #e8c4bf;border-radius:10px;padding:11px 15px;font-size:12px;font-weight:800;cursor:pointer}
+.me-app .me-delete-action:hover:not(:disabled){background:#ffdfdc;border-color:#dba8a0}
+.me-app .me-show-rejected{display:flex;align-items:center;gap:8px;padding:10px 14px 9px;background:#fbfaf9;border-top:1px solid #edf2f0;border-bottom:1px solid #e9eeeb;font-size:11px;font-weight:730;color:#826260;cursor:pointer}
+.me-app .me-show-rejected input{accent-color:#bd575a;width:15px;height:15px;margin:0}
+.me-app .me-delete-dialog{box-sizing:border-box;width:min(520px,calc(100vw - 24px));max-height:90dvh;overflow:auto;border-radius:18px;border:1px solid #e9c9c4;padding:22px 23px;color:#273b3a;background:#fff;box-shadow:0 30px 100px rgba(16,38,42,.35);font-family:inherit}
+.me-app .me-delete-dialog::backdrop{background:rgba(14,30,36,.66);backdrop-filter:blur(4px)}
+.me-app .me-delete-dialog .me-delete-heading{display:flex;align-items:center;gap:13px;margin-bottom:13px}
+.me-app .me-delete-dialog .me-delete-mark{display:grid;place-items:center;background:#ffebea;color:#b54140;border-radius:12px;flex:0 0 45px;width:45px;height:45px;font-size:23px;font-weight:800}
+.me-app .me-delete-dialog h2{font-size:18px;margin:3px 0;color:#1c3836;line-height:1.28}
+.me-app .me-delete-dialog p{line-height:1.55;font-size:12px;color:#5a7171;margin:11px 0}
+.me-app .me-delete-dialog p strong{color:#384e50}
+.me-app .me-delete-dialog .me-delete-label{display:block;font-size:12px;font-weight:800;margin:17px 0 7px;color:#1b4140}
+.me-app #me-delete-reason{box-sizing:border-box;display:block;width:100%;min-height:100px;padding:12px;font:inherit;font-size:12px;color:#163c3b;resize:vertical;border-radius:10px;border:1px solid #d3dedb;outline:0;background:#f9fcfb}
+.me-app #me-delete-reason:focus{border-color:#b95053;box-shadow:0 0 0 3px rgba(191,71,75,.12);background:white}
+.me-app .me-delete-dialog .me-delete-feedback{font-size:11px;min-height:18px;color:#a44e4f;margin:11px 0}
+.me-app .me-delete-dialog .me-delete-buttons{display:flex;gap:10px;justify-content:flex-end;margin-top:15px}
+.me-app .me-delete-dialog .me-delete-buttons button{font:inherit;font-size:12px;font-weight:800;cursor:pointer;border:1px solid #d3dfdc;border-radius:10px;padding:11px 16px;background:#fff;color:#3a5b57}
+.me-app .me-delete-dialog .me-delete-buttons .me-delete-danger{background:#b94245;color:white;border-color:#a8373d}
+.me-app .me-delete-dialog .me-delete-buttons .me-delete-danger:hover:not(:disabled){background:#9e3337}
+.me-app .me-delete-dialog .me-delete-buttons button:disabled{opacity:.55;cursor:wait}
+@media (max-width:700px){.me-app .me-delete-dialog{padding:16px}.me-app .me-delete-dialog .me-delete-buttons{flex-direction:column}.me-app .me-delete-dialog .me-delete-buttons button{width:100%}}

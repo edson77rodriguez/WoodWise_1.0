@@ -224,6 +224,7 @@ final class SigmadMasterEditorController extends Controller
             'tileTemplate' => $template,
             'changesUrl' => route('campo.master.editor.changes', ['analysisUuid' => $analysisUuid]),
             'saveUrl' => route('campo.master.editor.save', ['analysisUuid' => $analysisUuid]),
+            'rejectUrl' => route('campo.master.editor.reject', ['analysisUuid' => $analysisUuid]),
             'createUrl' => route('campo.master.editor.create', ['analysisUuid' => $analysisUuid]),
             'historyUrl' => route('campo.master.editor.history', ['analysisUuid' => $analysisUuid]),
             'restoreUrl' => route('campo.master.editor.restore', ['analysisUuid' => $analysisUuid]),
@@ -334,6 +335,105 @@ final class SigmadMasterEditorController extends Controller
             }, 3);
         } catch (QueryException $e) {
             if (in_array((string) $e->getCode(), ['23000', '23505'], true)) abort(409, 'Otra sesión guardó antes. Actualiza.');
+            throw $e;
+        }
+        return response()->json($result)->header('Cache-Control', 'private, no-store');
+    }
+
+    /**
+     * SIGMAD V0.12.8.1 · Retiro lógico auditable de una copa sin valor para el inventario.
+     * La geometría original V67 y todas las versiones se conservan intactas.
+     * No ejecutar DELETE sobre annotation_heads ni sobre el GeoJSON maestro.
+     */
+    public function reject(Request $request, string $analysisUuid)
+    {
+        [$baseFile, $manifest] = $this->base($request, $analysisUuid);
+        abort_if((int) $request->server('CONTENT_LENGTH', 0) > 10000, 413,
+            'La solicitud de retiro es demasiado grande.');
+        $input = $request->validate([
+            'annotation_uuid' => ['required', 'string', 'max:128'],
+            'expected_revision' => ['required', 'integer', 'min:0'],
+            'base_sha256' => ['required', 'string', 'size:64'],
+            'reason' => ['required', 'string', 'min:8', 'max:1000'],
+        ]);
+        abort_unless(hash_equals((string)$manifest['candidate_sha256'], $input['base_sha256']),
+            409, 'El maestro V67 ya no coincide. Recarga antes de eliminar.');
+        $reason = trim($input['reason']);
+        if (mb_strlen($reason) < 8) {
+            throw ValidationException::withMessages(['reason' =>
+                'Explica por qué se descarta la copa (mínimo 8 caracteres).']);
+        }
+        $id = $input['annotation_uuid'];
+        $baseFeature = $this->baseFeature($baseFile, $id);
+        if ($baseFeature === null) {
+            abort_unless(str_starts_with($id, 'master:'), 404, 'Copa desconocida.');
+        }
+        $actor = $request->user()?->getKey();
+        try {
+            $result = DB::transaction(function () use ($analysisUuid, $manifest, $baseFeature,
+                                                        $input, $id, $reason, $actor) {
+                // Serializar incluso la primera revisión sin HEAD.
+                $job = DB::table('analysis_jobs')->where('uuid', $analysisUuid)
+                    ->lockForUpdate()->first();
+                abort_unless($job && $job->status === 'completed', 409,
+                    'El análisis UAV ya no está disponible.');
+                $head = DB::table('sigmad_master_annotation_heads')
+                    ->where('analysis_uuid', $analysisUuid)
+                    ->where('annotation_uuid', $id)->lockForUpdate()->first();
+                if ($head) {
+                    abort_unless(hash_equals((string)$manifest['candidate_sha256'],
+                        (string)$head->base_sha256), 409, 'Edición de otra base V67.');
+                } elseif ($baseFeature === null) {
+                    abort(404, 'La anotación ya no existe en el editor.');
+                }
+                $revision = $head ? (int)$head->revision_no : 0;
+                abort_unless($revision === (int)$input['expected_revision'], 409,
+                    'La copa cambió en otra sesión. Actualiza el editor antes de eliminar.');
+                $current = $head
+                    ? json_decode($head->feature_json, true, 512, JSON_THROW_ON_ERROR)
+                    : $baseFeature;
+                $status = (string)($current['properties']['review_status'] ?? 'pending');
+                abort_if($status === 'superseded', 409,
+                    'El padre de una división ya está archivado. Revisa sus hijas.');
+                if ($status === 'rejected') {
+                    return ['revision_no' => $revision, 'feature' => $current,
+                        'already_rejected' => true];
+                }
+                $props = $current['properties'] ?? [];
+                $props['review_status'] = 'rejected';
+                $props['master_training_approved'] = false;
+                $props['master_rejection_method'] = 'direct_remove';
+                $props['master_revision'] = $revision + 1;
+                $props['annotation_uuid'] = $id;
+                $current['type'] = 'Feature';
+                $current['properties'] = $props;
+                $sha = (string)$manifest['candidate_sha256'];
+                $now = now();
+                if ($head) {
+                    DB::table('sigmad_master_annotation_heads')->where('id', $head->id)
+                        ->update(['revision_no' => $revision + 1,
+                            'feature_json' => $this->json($current),
+                            'updated_by' => $actor, 'updated_at' => $now]);
+                } else {
+                    DB::table('sigmad_master_annotation_heads')->insert([
+                        'analysis_uuid' => $analysisUuid,
+                        'annotation_uuid' => $id,
+                        'revision_no' => 1,
+                        'base_sha256' => $sha,
+                        'feature_json' => $this->json($current),
+                        'created_by' => $actor, 'updated_by' => $actor,
+                        'created_at' => $now, 'updated_at' => $now,
+                    ]);
+                }
+                $this->writeVersion($analysisUuid, $id, $current, $revision + 1, $sha,
+                    'reject_crown', $reason, $actor);
+                return ['revision_no' => $revision + 1, 'feature' => $current,
+                    'already_rejected' => false];
+            }, 3);
+        } catch (QueryException $e) {
+            if (in_array((string)$e->getCode(), ['23000', '23505'], true)) {
+                abort(409, 'Otra sesión cambió esta copa. Recarga y vuelve a intentarlo.');
+            }
             throw $e;
         }
         return response()->json($result)->header('Cache-Control', 'private, no-store');
