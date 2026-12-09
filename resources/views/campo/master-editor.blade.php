@@ -1,6 +1,6 @@
 @extends('layouts.uav')
 
-@section('title', 'SIGMAD · Laboratorio Maestro de Anotación V0.12.5')
+@section('title', 'SIGMAD · Laboratorio Maestro de Anotación V0.12.6')
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('sigmad-campo-assets/vendor/ol.css') }}">
@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-brush.css') }}?v=0124real1">
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-editor-zoom.css') }}?v=0124zoom1">
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-split.css') }}?v=0125a">
+<link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-quality.css') }}?v=0126qa1">
 @endpush
 
 @section('content')
@@ -16,7 +17,7 @@
   <header class="me-topbar">
     <div class="me-brand">
       <div class="me-mark">S<span>•</span></div>
-      <div><div class="me-kicker">SIGMAD / Inteligencia geoespacial</div><h1>Laboratorio maestro <small>V0.12.5</small></h1></div>
+      <div><div class="me-kicker">SIGMAD / Inteligencia geoespacial</div><h1>Laboratorio maestro <small>V0.12.6</small></h1></div>
     </div>
     <div class="me-topmeta">
       <div class="me-workspace-actions" aria-label="Opciones del espacio de trabajo">
@@ -61,6 +62,7 @@
             <button id="me-layout-explorer" class="me-tool me-panel-toggle" type="button" aria-pressed="true" title="Mostrar u ocultar explorador (Alt + 1)">☷ <span>Explorador</span></button>
             <button id="me-layout-inspector" class="me-tool me-panel-toggle" type="button" aria-pressed="true" title="Mostrar u ocultar inspector (Alt + 2)">▤ <span>Inspector</span></button>
           </div>
+          <button id="me-qa-launch" class="me-tool me-qa-launch" type="button" aria-expanded="false" aria-controls="me-qa-panel" title="Auditoría científica exploratoria de máscaras">◎ <span>Auditoría QA</span></button>
           <button id="me-toggle-labels" class="me-tool" type="button" aria-pressed="false"># <span>IDs</span></button><button id="me-toggle-masks" class="me-tool is-active" type="button" aria-pressed="true">◈ <span>Máscaras</span></button><button id="me-fit" class="me-tool" type="button">⛶ <span>Área</span></button><button id="me-zoom-in" class="me-tool" type="button" title="Acercar un nivel">＋</button><button id="me-zoom-out" class="me-tool" type="button" title="Alejar un nivel">−</button><button id="me-zoom-detail" class="me-tool me-zoom-detail" type="button" title="Acercar hasta 16 veces sobre el último nivel nativo (ampliación digital)">⌕ <span>Detalle ×16</span></button><button id="me-zoom-native" class="me-tool me-zoom-native" type="button" title="Volver al nivel de resolución nativa del ortomosaico" disabled>↩ <span>Nativo</span></button></div>
       </div>
 
@@ -77,7 +79,7 @@
           <div class="me-brush-actions"><button id="me-brush-undo" type="button" disabled>↶ Deshacer trazo</button><button id="me-brush-redo" type="button" disabled>↷ Rehacer trazo</button></div>
           <p id="me-brush-message" class="me-brush-notice" role="status">Arrastra para pintar; mantén Espacio y arrastra para mover el mapa. Guarda esta copa para persistir el contorno.</p>
         </section>
-        <!-- SIGMAD V0.12.5 · corte no destructivo de una copa (servidor recalcula las dos hijas) -->
+        <!-- SIGMAD V0.12.6 · corte no destructivo de una copa (servidor recalcula las dos hijas) -->
         <section id="me-split-dock" class="me-split-dock" aria-label="División provisional de copa" hidden>
           <div class="me-split-head"><div><strong>✂ Dividir copa</strong><small>Corte con dos puntos · vista previa controlada</small></div><button id="me-split-close" type="button" title="Cancelar división">×</button></div>
           <p class="me-split-intro">Marca dos extremos de una línea que cruce completamente la copa elegida. Se conservan los polígonos originales hasta confirmar.</p>
@@ -96,6 +98,30 @@
           <p id="me-split-message" class="me-split-message" role="status">Selecciona un contorno para comenzar.</p>
         </section>
         <div id="me-map-alert" class="me-map-alert" hidden></div>
+        <!-- SIGMAD QA V0.12.6: panel no destructivo y sin autorización de entrenamiento -->
+        <section id="me-qa-panel" class="me-qa-panel" aria-label="Auditoría científica de las copas" hidden>
+          <div class="me-qa-head"><div><div class="me-kicker">SIGMAD / CONTROL DE CALIDAD</div><h2>Auditoría exploratoria</h2></div><button id="me-qa-close" type="button" aria-label="Cerrar auditoría">×</button></div>
+          <p class="me-qa-intro">Prioriza casos para revisión humana. Las alertas de área y envolventes no validan ni descartan árboles.</p>
+          <div class="me-qa-metrics" aria-live="polite">
+            <div class="me-qa-metric"><strong id="me-qa-total">—</strong><span>Registros</span></div>
+            <div class="me-qa-metric me-qa-risk"><strong id="me-qa-flagged">—</strong><span>Con alertas</span></div>
+            <div class="me-qa-metric me-qa-risk"><strong id="me-qa-invalid">—</strong><span>Geometría básica</span></div>
+            <div class="me-qa-metric"><strong id="me-qa-pairs">—</strong><span>Pares BBOX</span></div>
+          </div>
+          <div class="me-qa-config">
+            <div class="me-qa-config-grid">
+              <label><span>Área mín. m²</span><input id="me-qa-min" type="number" min="0" max="500" step="0.05" value="0.25"></label>
+              <label><span>Área máx. m²</span><input id="me-qa-max" type="number" min="0.1" max="99999" step="1" value="150"></label>
+              <label><span>Envolventes %</span><input id="me-qa-overlap" type="number" min="1" max="99" step="5" value="45"></label>
+            </div>
+            <div class="me-qa-actions"><button class="me-qa-primary" id="me-qa-run" type="button">↻ Analizar copas</button><button id="me-qa-export" type="button">↓ CSV QA</button></div>
+          </div>
+          <div class="me-qa-filters"><select id="me-qa-type" aria-label="Filtrar anomalías"><option value="all">Todas las alertas</option><option value="invalid">Geometría inválida</option><option value="split">Split histórico</option><option value="campo">IDs de campo repetidos</option><option value="bbox">Envolventes candidatas</option><option value="area">Áreas fuera de umbrales</option><option value="metadata">Metadatos incompletos</option><option value="allActive">Todas las copas activas</option><option value="archived">Registros inactivos</option></select><input id="me-qa-query" type="search" aria-label="Buscar por identificador" placeholder="OBJ_039, E10055..."></div>
+          <div id="me-qa-count" class="me-qa-count" role="status">Abre la auditoría para iniciar el diagnóstico.</div>
+          <div id="me-qa-list" class="me-qa-list" aria-label="Cola de revisión QA"></div>
+          <button id="me-qa-more" type="button" class="me-btn me-btn-secondary" style="margin:7px 12px 10px" hidden>Mostrar 80 registros más</button>
+          <div class="me-qa-foot"><strong>Advertencia metodológica.</strong> El análisis de BBOX no es IoU ni prueba solapamiento real. El CSV es un informe de inspección, <strong>NO un dataset aprobado</strong>.<div id="me-qa-diagnostic" style="margin-top:5px"></div></div>
+        </section>
         <button id="me-map-open-inspector" class="me-map-open-inspector" type="button">▤ Abrir inspector de copa</button>
       </div>
       <div class="me-map-bottom">
@@ -142,8 +168,10 @@
 <script src="{{ asset('sigmad-campo-assets/vendor/proj4.js') }}" defer></script>
 <script src="{{ asset('sigmad-campo-assets/vendor/ol.js') }}" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-split-core.js') }}?v=0125a" defer></script>
-<script src="{{ asset('sigmad-master-editor-assets/master-editor.js') }}?v=0125a" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-quality-core.js') }}?v=0126qa1" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-editor.js') }}?v=0126qa1" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-editor-studio.js') }}?v=0123" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-brush.js') }}?v=0124real1" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-split.js') }}?v=0125a" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-quality.js') }}?v=0126qa1" defer></script>
 @endsection

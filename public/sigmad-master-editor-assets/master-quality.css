@@ -1,0 +1,44 @@
+/* SIGMAD QA 0.12.6 — Panel de control exploratorio. Sin persistencia. */
+.me-app .me-qa-launch{border:1px solid #c9e7dd!important;background:#ecf9f4!important;color:#0e6c60!important;font-weight:780!important}
+.me-app .me-qa-launch:hover,.me-app .me-qa-launch.is-active{background:#0b7566!important;color:#fff!important;border-color:#0b7566!important}
+.me-app .me-qa-panel{position:absolute;top:12px;right:12px;bottom:12px;z-index:21;display:flex;flex-direction:column;width:min(430px,calc(100% - 24px));border:1px solid rgba(181,214,206,.9);background:rgba(251,254,253,.985);backdrop-filter:blur(17px);box-shadow:0 18px 55px rgba(9,45,51,.25);border-radius:15px;color:#193740;overflow:hidden;font:12px/1.5 Inter,ui-sans-serif,system-ui,sans-serif}
+.me-app .me-qa-panel[hidden]{display:none!important}
+.me-app .me-qa-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 17px 11px;background:linear-gradient(120deg,#123d43,#195752);color:white}
+.me-app .me-qa-head .me-kicker{color:#a5dfd5;font-size:10px}
+.me-app .me-qa-head h2{margin:3px 0 0;font-size:17px;font-weight:780;letter-spacing:-.025em}
+.me-app .me-qa-head button{width:32px;height:32px;color:#f2fffd;background:#ffffff19;border:1px solid #ffffff28;border-radius:9px;font-size:20px}
+.me-app .me-qa-intro{margin:0;padding:10px 17px 12px;color:#5d7981;background:#f4f9f7;font-size:11px;border-bottom:1px solid #e0eae7}
+.me-app .me-qa-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:12px 13px;background:#fff}
+.me-app .me-qa-metric{border:1px solid #e2eeea;background:#f7faf9;border-radius:9px;padding:9px 6px;text-align:center;min-width:0}
+.me-app .me-qa-metric strong{display:block;font-size:19px;font-weight:850;line-height:1.15;color:#184b49;font-variant-numeric:tabular-nums}
+.me-app .me-qa-metric span{font-size:9px;font-weight:750;color:#638384;line-height:1.3;display:block;margin-top:4px}
+.me-app .me-qa-metric.me-qa-risk strong{color:#ae6127}
+.me-app .me-qa-config{padding:8px 13px 12px;border-bottom:1px solid #e3edeb;background:#fff}
+.me-app .me-qa-config label{font-weight:770;color:#486873;font-size:11px;display:flex;align-items:center;gap:5px}
+.me-app .me-qa-config-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px}
+.me-app .me-qa-config label>span{display:block}
+.me-app .me-qa-config input{display:block;width:100%;min-width:0;max-width:100%;margin-top:4px;border-radius:6px;border:1px solid #d6e4e1;background:#f9fcfb;padding:7px 6px;color:#1a4548;font-size:11px}
+.me-app .me-qa-actions{display:flex;gap:6px;margin-top:9px}
+.me-app .me-qa-actions button{border:1px solid #c8ddd7;background:#f0f7f5;padding:7px 9px;border-radius:8px;font-size:11px;font-weight:750;color:#226c61}
+.me-app .me-qa-actions button.me-qa-primary{background:#117b68;color:#fff;border-color:#117b68;flex:1}
+.me-app .me-qa-filters{display:flex;align-items:center;gap:7px;padding:11px 13px 8px;background:#f9fcfb}
+.me-app .me-qa-filters select,.me-app .me-qa-filters input{width:100%;min-width:0;border:1px solid #d8e4e2;border-radius:8px;background:#fff;color:#284b56;padding:8px;font-size:11px}
+.me-app .me-qa-filters input{flex:1.15}.me-app .me-qa-filters select{flex:1}
+.me-app .me-qa-count{padding:2px 15px 8px;background:#f9fcfb;color:#739092;font-size:10px;font-weight:750}
+.me-app .me-qa-list{flex:1;overflow:auto;padding:0 11px 12px;scrollbar-width:thin;scrollbar-color:#aac8bf transparent}
+.me-app .me-qa-row{padding:11px;border-radius:9px;background:#fff;border:1px solid #e3eeea;margin:0 0 7px;display:flex;flex-direction:column;gap:7px;box-shadow:0 1px 3px #173d3d08}
+.me-app .me-qa-row-top{display:flex;align-items:center;justify-content:space-between;gap:7px}
+.me-app .me-qa-row b{font-weight:770;font-size:12px;color:#173b45;min-width:0;overflow-wrap:anywhere}
+.me-app .me-qa-row small{font-size:10px;color:#789093}
+.me-app .me-qa-tags{display:flex;gap:4px;flex-wrap:wrap}
+.me-app .me-qa-tag{border-radius:5px;padding:3px 6px;font-size:10px;font-weight:730;background:#e8f4ef;color:#146654}
+.me-app .me-qa-tag.alta{background:#feebea;color:#9a3133}
+.me-app .me-qa-tag.media{background:#fff2d9;color:#9c671a}
+.me-app .me-qa-tag.baja{background:#edf5f9;color:#406d82}
+.me-app .me-qa-row button{background:#eef8f4;color:#167464;border:1px solid #cbe8dc;padding:6px 9px;align-self:flex-start;border-radius:7px;font-size:11px;font-weight:790}
+.me-app .me-qa-row p{font-size:10px;line-height:1.45;color:#748a8e;margin:0}
+.me-app .me-qa-foot{background:#fff8e9;color:#956126;font-size:10px;line-height:1.55;padding:11px 14px;border-top:1px solid #f2e1bb}
+.me-app .me-qa-empty{text-align:center;padding:33px 12px;color:#728c91;font-size:12px}
+.me-app .me-qa-bbox-row{background:#f9fcff}
+.me-app .me-qa-bbox-row .me-qa-row-top b{color:#376780}
+@media(max-width:720px){.me-app .me-qa-panel{inset:6px;width:auto;border-radius:11px}.me-app .me-qa-head{padding:12px 14px}.me-app .me-qa-intro{padding:8px 12px}.me-app .me-qa-metrics{padding:8px 8px;gap:4px}.me-app .me-qa-metric{padding:6px 4px}.me-app .me-qa-metric strong{font-size:17px}.me-app .me-qa-config-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}

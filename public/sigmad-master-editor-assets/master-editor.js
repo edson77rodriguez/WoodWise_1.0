@@ -368,7 +368,7 @@
       selectFeature(daughters[0],true);
       updateStats();renderList();state.vector.changed();
     }
-    window.SIGMAD_MASTER_BRUSH_BRIDGE = Object.freeze({state, switchMode, setDirty, updateMetrics, msg, alertBox, api, applySplitResult});
+    window.SIGMAD_MASTER_BRUSH_BRIDGE = Object.freeze({state, switchMode, selectFeature, setDirty, updateMetrics, msg, alertBox, api, applySplitResult});
     window.dispatchEvent(new Event('sigmad:master:brush-bridge'));
     bindControls();renderList();updateStats();state.map.getView().fit(state.extent,{size:state.map.getSize(),padding:[23,23,23,23]});
     state.map.getView().dispatchEvent('change:resolution');
