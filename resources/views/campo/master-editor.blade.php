@@ -1,0 +1,95 @@
+@extends('layouts.uav')
+
+@section('title', 'SIGMAD · Laboratorio Maestro de Anotación V0.12.2')
+
+@push('styles')
+<link rel="stylesheet" href="{{ asset('sigmad-campo-assets/vendor/ol.css') }}">
+<link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-editor.css') }}?v=0122">
+@endpush
+
+@section('content')
+<div class="me-app" id="me-app">
+  <header class="me-topbar">
+    <div class="me-brand">
+      <div class="me-mark">S<span>•</span></div>
+      <div><div class="me-kicker">SIGMAD / Inteligencia geoespacial</div><h1>Laboratorio maestro <small>V0.12.2</small></h1></div>
+    </div>
+    <div class="me-topmeta">
+      <span class="me-live"><i></i> Análisis UAV 26</span>
+      <span class="me-serial">BASE V{{ $config['baseRevision'] }} · {{ $config['expectedCount'] }} ANOTACIONES</span>
+      <a href="{{ route('campo.review.master.workspace',['analysisUuid'=>$config['analysisUuid']]) }}" class="me-btn me-btn-ghost">Vista de consulta</a>
+      <a href="{{ route('campo.review.index') }}" class="me-btn me-btn-ghost">Volver a misiones</a>
+    </div>
+  </header>
+
+  <section class="me-overview" aria-label="Indicadores del análisis">
+    <div class="me-stat"><div>REGISTROS EN EL MAESTRO</div><strong id="me-total">547</strong><small>Base y nuevas revisiones</small></div>
+    <div class="me-stat"><div>PENDIENTES</div><strong id="me-pending">470</strong><small>Por inspeccionar</small></div>
+    <div class="me-stat"><div>CONTORNOS CORREGIDOS</div><strong id="me-edited">66</strong><small>Estado de revisión</small></div>
+    <div class="me-stat"><div>ANOTACIONES VERSIONADAS</div><strong id="me-versioned">0</strong><small>Cambios desde V67</small></div>
+    <div class="me-stat me-stat-critical"><div>DIVISIONES EN VERIFICACIÓN</div><strong id="me-split">4</strong><small>Sin aprobar para entrenamiento</small></div>
+  </section>
+
+  <div class="me-shell">
+    <aside class="me-sidebar" aria-label="Explorador de anotaciones">
+      <div class="me-section-head"><div><span class="me-kicker">EXPLORAR</span><h2>Copas del análisis</h2></div><span class="me-bubble" id="me-list-count">—</span></div>
+      <label class="me-search-wrap"><span aria-hidden="true">⌕</span><input id="me-search" type="search" placeholder="OBJ_075, MAN-0041, Eq10055..." autocomplete="off" aria-label="Buscar anotación"></label>
+      <div class="me-filter-wrap"><select id="me-status-filter" aria-label="Filtrar estado"><option value="all">Todos los estados</option><option value="pending">Pendientes</option><option value="edited">Corregidas</option><option value="added">Añadidas</option><option value="split">Fusiones por revisar</option><option value="rejected">Rechazadas</option><option value="accepted">Aceptadas históricas</option></select><select id="me-species-filter" aria-label="Filtrar especie"><option value="all">Todas las especies</option><option value="PL">Pinus lawsonii</option><option value="QR">Quercus rugosa</option><option value="O">Otra</option><option value="ND">No determinada</option></select></div>
+      <div class="me-list-toolbar"><span id="me-visible-label">Cargando...</span><button id="me-clear-filters" type="button">Restablecer</button></div>
+      <div class="me-crown-list" id="me-crown-list" role="list" aria-label="Lista de copas"></div>
+      <div class="me-sidebar-foot"><span class="me-dot me-dot-teal"></span> Selecciona una copa para editar sus vértices o atributos. <strong>Guardar no aprueba.</strong></div>
+    </aside>
+
+    <main class="me-center">
+      <div class="me-map-toolbar">
+        <div class="me-toolbar-left">
+          <div class="me-toolgroup"><button id="me-tool-inspect" class="me-tool is-active" type="button" title="Seleccionar copa (Esc)">↗ <span>Seleccionar</span></button><button id="me-tool-vertices" class="me-tool" type="button" title="Modificar vértices de la copa seleccionada">⌁ <span>Vértices</span></button><button id="me-tool-new" class="me-tool" type="button" title="Dibujar una nueva copa">＋ <span>Nueva copa</span></button></div>
+          <span class="me-toolbar-separator"></span>
+          <button id="me-undo" class="me-tool" type="button" disabled title="Deshacer cambios no guardados">↶ <span>Descartar borrador</span></button>
+        </div>
+        <div class="me-toolbar-right"><button id="me-toggle-labels" class="me-tool" type="button" aria-pressed="false"># <span>IDs</span></button><button id="me-toggle-masks" class="me-tool is-active" type="button" aria-pressed="true">◈ <span>Máscaras</span></button><button id="me-fit" class="me-tool" type="button">⛶ <span>Área</span></button><button id="me-zoom-in" class="me-tool" type="button">＋</button><button id="me-zoom-out" class="me-tool" type="button">−</button></div>
+      </div>
+
+      <div class="me-map-wrap" id="me-map-wrap">
+        <div id="me-map" tabindex="0" aria-label="Ortomosaico HD y anotaciones del análisis"></div>
+        <div class="me-map-corner me-map-corner-top"><span class="me-layer-indicator"><span></span> ORTOMOSAICO HD</span><span id="me-crs">UTM: cargando</span></div>
+        <div class="me-map-corner me-map-corner-bottom"><span id="me-map-coords">Coordenadas UTM: —</span><span id="me-map-scale">Escala: —</span></div>
+        <div class="me-map-tip" id="me-map-tip">Preparando ortomosaico y anotaciones...</div>
+        <div class="me-map-legend"><div><i class="me-dot me-dot-gray"></i> Pendiente</div><div><i class="me-dot me-dot-teal"></i> Editada</div><div><i class="me-dot me-dot-purple"></i> Nueva</div><div><i class="me-dot me-dot-amber"></i> Fusión</div><div><i class="me-dot me-dot-red"></i> Rechazada</div></div>
+        <div id="me-map-alert" class="me-map-alert" hidden></div>
+      </div>
+      <div class="me-map-bottom">
+        <label>OPACIDAD DE MÁSCARAS <input id="me-mask-opacity" type="range" min="0" max="100" value="75"><strong id="me-mask-opacity-label">75%</strong></label>
+        <span class="me-sep"></span>
+        <span id="me-render-count">—</span>
+        <span class="me-bottom-note">Los contornos son hipótesis hasta completar revisión científica.</span>
+      </div>
+    </main>
+
+    <aside class="me-inspector" aria-label="Inspector de copa seleccionada">
+      <div class="me-section-head me-inspector-head"><div><span class="me-kicker">INSPECTOR FORESTAL</span><h2>Copa seleccionada</h2></div><span id="me-dirty-dot" class="me-dirty" hidden>Sin guardar</span></div>
+      <div id="me-empty" class="me-empty"><div class="me-empty-icon">◎</div><strong>Selecciona una máscara</strong><p>Pulsa sobre una copa del mapa o búscala en el explorador. Aquí podrás editarla y guardar únicamente sus cambios.</p></div>
+      <div id="me-selected-panel" hidden>
+        <div class="me-selected-identity"><div><span class="me-kicker">IDENTIFICADOR OPERATIVO</span><h3 id="me-selected-id">—</h3><p id="me-selected-uuid">—</p></div><span id="me-selected-badge" class="me-pill">—</span></div>
+        <div class="me-metrics"><div><span>ÁREA DE COPA</span><strong id="me-area">—</strong><small>m² geométricos</small></div><div><span>DIÁMETRO EQ.</span><strong id="me-diameter">—</strong><small>m · circular</small></div></div>
+        <div class="me-form">
+          <div class="me-field"><label for="me-form-status">Estado de revisión</label><select id="me-form-status"><option value="pending">Pendiente</option><option value="edited">Contorno corregido</option><option value="added">Copa añadida</option><option value="split">Fusión por verificar</option><option value="rejected">Rechazada</option><option value="accepted">Aceptada (histórica)</option></select></div>
+          <div class="me-form-two"><div class="me-field"><label for="me-form-species">Especie estimada</label><select id="me-form-species"><option value="ND">No determinada</option><option value="PL">Pinus lawsonii</option><option value="QR">Quercus rugosa</option><option value="O">Otra</option></select></div><div class="me-field"><label for="me-form-visibility">Visibilidad</label><select id="me-form-visibility"><option value="ND">Sin evaluar</option><option value="F">Fácil</option><option value="M">Moderada</option><option value="D">Difícil</option><option value="MD">Muy difícil</option></select></div></div>
+          <div class="me-field"><label for="me-form-confidence">Confianza en contorno</label><select id="me-form-confidence"><option value="ND">No determinada</option><option value="alta">Alta</option><option value="media">Media</option><option value="baja">Baja</option></select></div>
+          <div class="me-field"><label for="me-form-tree">Identificador declarado en campo</label><input id="me-form-tree" maxlength="80" placeholder="Ej. E10055, MAN-0041"><small>No implica correspondencia verificada con el árbol medido.</small></div>
+          <div class="me-field"><label for="me-form-note">Observaciones e incertidumbre</label><textarea id="me-form-note" rows="3" maxlength="1000" placeholder="Describe las sombras, solapamientos o decisiones... "></textarea></div>
+          <div class="me-field"><label for="me-form-reason">Motivo del guardado <em>obligatorio</em></label><textarea id="me-form-reason" rows="2" maxlength="1000" placeholder="Qué cambió y por qué (mínimo 8 caracteres)"></textarea></div>
+          <div class="me-form-actions"><button id="me-save" class="me-btn me-btn-primary" type="button" disabled>Guardar esta copa</button><button id="me-discard" class="me-btn me-btn-secondary" type="button" disabled>Descartar</button></div>
+        </div>
+        <div class="me-history-head"><h3>Historial de esta copa</h3><button id="me-refresh-history" type="button">Actualizar</button></div><div id="me-history" class="me-history"><p class="me-muted">Sin cambios maestros previos.</p></div>
+        <div class="me-science-alert"><strong>Control científico</strong><p>Editar una máscara no equivale a aprobarla. Los estados split requieren reconciliación padre–hijo y las etiquetas de campo deben verificarse.</p></div>
+      </div>
+    </aside>
+  </div>
+  <footer class="me-footer"><span>Laboratorio maestro de anotación · <strong>Pinus lawsonii</strong> / <i>Quercus rugosa</i> acompañante</span><span id="me-save-state">Sin cambios pendientes</span><span>Entrenamiento: NO APROBADO AUTOMÁTICAMENTE</span></footer>
+</div>
+<script>window.SIGMAD_MASTER_EDITOR_CONFIG = @json($config);</script>
+<script src="{{ asset('sigmad-campo-assets/vendor/proj4.js') }}" defer></script>
+<script src="{{ asset('sigmad-campo-assets/vendor/ol.js') }}" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-editor.js') }}?v=0122" defer></script>
+@endsection

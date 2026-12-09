@@ -1,0 +1,302 @@
+/* SIGMAD V0.12.2 — Editor maestro incremental. No contiene SAM ni pincel.
+ * Geometrías en mapa UTM, transferencias al backend en WGS84 (EPSG:4326).
+ * Una modificación NO representa aprobación científica.
+ */
+(() => {
+  'use strict';
+  const cfg = window.SIGMAD_MASTER_EDITOR_CONFIG;
+  const $ = id => document.getElementById(id);
+  if (!cfg) return;
+  const colors = {pending:'#9aaab1',edited:'#0a9983',added:'#9876d5',split:'#d9a04a',rejected:'#d46a71',accepted:'#5c9bd3'};
+  const statusNames = {pending:'Pendiente',edited:'Corregida',added:'Añadida',split:'Fusión',rejected:'Rechazada',accepted:'Aceptada'};
+  const state = { map:null, vector:null, source:null, draftSource:null, selected:null, selectedIsNew:false,
+    modified:false, dirty:false, snapshot:null, originalProps:null, featureIndex:new Map(), features:[],
+    mode:'inspect', filterStatus:'all', filterSpecies:'all', query:'', labels:false, masks:true,
+    maskOpacity:.75, crs:'', extent:[], resolutions:[], format:null, modify:null, draw:null,
+    modifyCollection:null, busy:false, versionedCount:0, invalid:0, outside:0 };
+
+  const msg = (message, type='info') => {
+    $('me-map-tip').textContent = message;
+    $('me-save-state').textContent = message;
+    $('me-map-tip').style.background = type === 'error' ? 'rgba(115,35,37,.94)' : 'rgba(18,41,50,.9)';
+  };
+  function alertBox(message) {
+    const node=$('me-map-alert'); node.hidden=!message; node.textContent=message||'';
+  }
+  async function api(url, options={}) {
+    const response=await fetch(url,{credentials:'same-origin',cache:'no-store',headers:{'Accept':'application/json',...(options.body?{'Content-Type':'application/json','X-CSRF-TOKEN':cfg.csrf}:{})},...options});
+    let body=null;
+    try {body=await response.json();} catch { /* HTML/empty */ }
+    if (!response.ok) {
+      const first=body && body.errors && Object.values(body.errors)[0];
+      throw new Error((Array.isArray(first)?first[0]:null) || (body && body.message) || ('HTTP '+response.status));
+    }
+    return body;
+  }
+  function coord0(geometry) {
+    let v=geometry && geometry.coordinates;
+    while(Array.isArray(v)&&Array.isArray(v[0]))v=v[0];
+    return Array.isArray(v)&&Number.isFinite(+v[0])&&Number.isFinite(+v[1]) ? [+v[0],+v[1]] : null;
+  }
+  function featureFromRaw(raw) {
+    const coord=coord0(raw.geometry);
+    if(!coord)throw new Error('Sin coordenadas');
+    const geographic=Math.abs(coord[0])<=180&&Math.abs(coord[1])<=90;
+    const feature=state.format.readFeature(raw,{dataProjection:geographic?'EPSG:4326':state.crs,featureProjection:state.crs});
+    if(!['Polygon','MultiPolygon'].includes(feature.getGeometry()?.getType()))throw new Error('Geometría no poligonal');
+    return feature;
+  }
+  function idOf(f){return String(f?.get('annotation_uuid')||'');}
+  function labelOf(f){return String(f?.get('source_operational_id')||f?.get('operational_id')||'NUEVA COPA');}
+  function statusOf(f){return String(f?.get('review_status')||'pending');}
+  function filtered(f){return (state.filterStatus==='all'||state.filterStatus===statusOf(f)) && (state.filterSpecies==='all'||state.filterSpecies===(f.get('species')||'ND')) && (!state.query||[labelOf(f),f.get('annotation_uuid'),f.get('field_tree_id')].some(v=>String(v||'').toLowerCase().includes(state.query)));}
+  function addToIndex(feature){const id=idOf(feature);if(!id)throw Error('Anotación sin UUID'); if(state.featureIndex.has(id))throw Error('UUID duplicado '+id);state.featureIndex.set(id,feature);state.features.push(feature);}
+  function rebuildFeatureFromServer(raw) {
+    const fresh=featureFromRaw(raw);
+    const id=idOf(fresh);
+    if(!id)throw new Error('El backend devolvió una anotación sin UUID.');
+    const previous=state.featureIndex.get(id);
+    if(previous){state.source.removeFeature(previous);state.features=state.features.filter(f=>f!==previous);state.featureIndex.delete(id);}
+    addToIndex(fresh);state.source.addFeature(fresh);
+    return fresh;
+  }
+  function setDirty(value){state.dirty=!!value;$('me-dirty-dot').hidden=!value;$('me-save').disabled=!value||state.busy;$('me-discard').disabled=!value||state.busy;}
+  function clearSnapshot(){state.snapshot=null;state.originalProps=null;state.modified=false;setDirty(false);$('me-form-reason').value='';}
+  function snapshotOf(feature){return {geometry:feature.getGeometry().clone(),props:{...feature.getProperties()}};}
+  function discardQuiet() {
+    if(!state.selected||!state.dirty)return;
+    if(state.selectedIsNew){state.draftSource.removeFeature(state.selected);state.selected=null;state.selectedIsNew=false;}
+    else if(state.snapshot){state.selected.setGeometry(state.snapshot.geometry.clone());}
+    clearSnapshot();
+    if(state.selected)fillForm(state.selected);
+    updateMetrics();updateSelection();renderList();
+  }
+  function allowLeave(){if(!state.dirty)return true;if(!window.confirm('Esta copa tiene cambios sin guardar. ¿Descartarlos y continuar?'))return false;discardQuiet();return true;}
+  function updateSelection(){state.modifyCollection.clear();if(state.selected && !state.selectedIsNew && state.mode==='vertices')state.modifyCollection.push(state.selected);state.vector.changed();}
+  function selectFeature(feature, focus=false) {
+    if(state.selected===feature)return;
+    if(!allowLeave())return;
+    state.selected=feature;state.selectedIsNew=!!feature?.get('_newDraft');
+    clearSnapshot();
+    $('me-empty').hidden=!!feature;
+    $('me-selected-panel').hidden=!feature;
+    if(feature) {
+      state.snapshot=snapshotOf(feature);
+      fillForm(feature);updateMetrics();
+      if(focus)fitFeature(feature);
+      refreshHistory();
+    }
+    updateSelection();renderList();
+  }
+  function zoomLimit(){return Math.max(0,state.resolutions.length-1);}
+  function fitFeature(f){state.map.getView().fit(f.getGeometry().getExtent(),{size:state.map.getSize(),padding:[95,100,95,100],duration:250,maxZoom:Math.max(0,zoomLimit()-1)});}
+  function fillForm(f){
+    const p=f.getProperties();
+    $('me-selected-id').textContent=labelOf(f);
+    $('me-selected-uuid').textContent=idOf(f)||'Nueva copa pendiente de guardar';
+    $('me-selected-badge').textContent=statusNames[statusOf(f)]||statusOf(f);
+    $('me-form-status').value=statusOf(f);
+    $('me-form-species').value=p.species||'ND';
+    $('me-form-visibility').value=p.visibility||'ND';
+    $('me-form-confidence').value=p.boundary_confidence||'ND';
+    $('me-form-tree').value=p.field_tree_id||'';
+    $('me-form-note').value=p.note||'';
+    $('me-form-reason').value='';
+    [...$('me-form-status').options].forEach(o=>{
+      o.disabled=(o.value==='accepted'&&statusOf(f)!=='accepted')||(o.value==='split'&&statusOf(f)!=='split')||(state.selectedIsNew&&o.value!=='added');
+    });
+  }
+  function attrs(){return {review_status:$('me-form-status').value,species:$('me-form-species').value,visibility:$('me-form-visibility').value,boundary_confidence:$('me-form-confidence').value,field_tree_id:$('me-form-tree').value,note:$('me-form-note').value};}
+  function areaM2(feature) {
+    // El mapa se encuentra en coordenadas UTM (m); área plana por elipses/segmentos.
+    const geometry=feature.getGeometry();
+    function ringArea(ring){let sum=0;for(let i=0;i<ring.length-1;i++)sum+=ring[i][0]*ring[i+1][1]-ring[i+1][0]*ring[i][1];return Math.abs(sum/2);}
+    function polygonArea(rings){return Math.max(0,ringArea(rings[0]||[])-rings.slice(1).reduce((a,r)=>a+ringArea(r),0));}
+    const coords=geometry.getCoordinates();
+    return geometry.getType()==='Polygon'?polygonArea(coords):coords.reduce((a,p)=>a+polygonArea(p),0);
+  }
+  function updateMetrics(){if(!state.selected)return;const a=areaM2(state.selected);$('me-area').textContent=Number.isFinite(a)?a.toLocaleString('es-MX',{maximumFractionDigits:2}):'—';$('me-diameter').textContent=Number.isFinite(a)?(2*Math.sqrt(a/Math.PI)).toFixed(2):'—';}
+  function geometryForServer(feature){return state.format.writeGeometryObject(feature.getGeometry(),{dataProjection:'EPSG:4326',featureProjection:state.crs,decimals:8});}
+  function geometryInsideMap(f){const e=f.getGeometry().getExtent();return e[0]>=state.extent[0]&&e[1]>=state.extent[1]&&e[2]<=state.extent[2]&&e[3]<=state.extent[3];}
+  function updateStats(){
+    const counts={};for(const f of state.features)counts[statusOf(f)]=(counts[statusOf(f)]||0)+1;
+    $('me-total').textContent=state.features.length;
+    $('me-pending').textContent=counts.pending||0;
+    $('me-edited').textContent=counts.edited||0;
+    $('me-split').textContent=counts.split||0;
+    $('me-versioned').textContent=state.features.filter(f=>(+f.get('master_revision')||0)>0).length;
+    $('me-render-count').textContent='Capa: '+state.features.length+' anotaciones';
+  }
+  function renderList(){
+    const list=$('me-crown-list');list.replaceChildren();const visible=state.features.filter(filtered);
+    $('me-list-count').textContent=String(visible.length);$('me-visible-label').textContent=visible.length+' resultados';
+    const frag=document.createDocumentFragment();
+    for(const f of visible){
+      const item=document.createElement('button');item.type='button';item.className='me-crown'+(f===state.selected?' is-selected':'');item.setAttribute('role','listitem');
+      const marker=document.createElement('span');marker.className='me-crown-marker';marker.textContent='♧';
+      const txt=document.createElement('span');txt.className='me-crown-text';
+      const name=document.createElement('b');name.textContent=labelOf(f);
+      const sub=document.createElement('small');sub.textContent=[f.get('field_tree_id')||'',f.get('species')||'ND',(+f.get('master_revision')||0)?'v'+f.get('master_revision'):'V67'].filter(Boolean).join(' · ');
+      txt.append(name,sub);
+      const pill=document.createElement('span');pill.className='me-crown-state '+statusOf(f);pill.textContent=statusNames[statusOf(f)]||statusOf(f);
+      item.append(marker,txt,pill);item.addEventListener('click',()=>{switchMode('inspect');selectFeature(f,true);});frag.appendChild(item);
+    }
+    list.appendChild(frag);
+  }
+  function applyFilters(){state.query=$('me-search').value.trim().toLowerCase();state.filterStatus=$('me-status-filter').value;state.filterSpecies=$('me-species-filter').value;renderList();state.vector.changed();}
+  function switchMode(mode){
+    if(!['inspect','vertices','new'].includes(mode))return;
+    if(mode==='new'&&!allowLeave())return;
+    if(state.draw){state.map.removeInteraction(state.draw);state.draw=null;}
+    state.mode=mode;
+    for(const [type,id] of [['inspect','me-tool-inspect'],['vertices','me-tool-vertices'],['new','me-tool-new']])$(id).classList.toggle('is-active',mode===type);
+    state.modify.setActive(mode==='vertices');updateSelection();
+    if(mode==='new'){
+      state.draw=new ol.interaction.Draw({source:state.draftSource,type:'Polygon'});
+      state.map.addInteraction(state.draw);
+      state.draw.on('drawend',evt=>{
+        const f=evt.feature;
+        f.setProperties({_newDraft:true,annotation_uuid:'',source_operational_id:null,review_status:'added',species:'ND',visibility:'ND',boundary_confidence:'ND',field_tree_id:'',note:'',edit_method:'manual_draw'});
+        // Delay until OpenLayers inserts the draw feature into its layer source.
+        setTimeout(()=>{state.selected=f;state.selectedIsNew=true;state.snapshot=snapshotOf(f);$('me-empty').hidden=true;$('me-selected-panel').hidden=false;fillForm(f);updateMetrics();setDirty(true);switchMode('inspect');msg('Nueva copa dibujada. Etiquétala y guarda para conservarla.');},0);
+      });
+      msg('Haz clic para dibujar una copa y doble clic para terminar el polígono.');
+    } else if(mode==='vertices') {
+      if(!state.selected){msg('Selecciona primero la copa que quieres corregir.');}
+      else msg('Arrastra vértices o bordes de la copa. Guarda el resultado cuando termines.');
+    } else msg('Modo inspección: selecciona una máscara o utiliza el explorador.');
+  }
+  async function refreshHistory(){
+    const area=$('me-history');area.replaceChildren();if(!state.selected||state.selectedIsNew){area.textContent='Copa nueva sin historial persistente.';return;}
+    const id=idOf(state.selected);
+    const u=new URL(cfg.historyUrl,window.location.origin);u.searchParams.set('annotation_uuid',id);
+    try{
+      const h=await api(u.href);
+      if(state.selected===null||idOf(state.selected)!==id)return;
+      if(!h.versions.length){const p=document.createElement('p');p.className='me-muted';p.textContent='Sin ediciones maestras; versión base V67.';area.appendChild(p);return;}
+      for(const v of h.versions){
+        const row=document.createElement('div');row.className='me-history-row';
+        const div=document.createElement('div');const b=document.createElement('b');b.textContent='Versión '+v.revision_no+' · '+(v.operation||'edición');
+        const small=document.createElement('small');small.textContent=(v.reason||'')+' · '+(v.created_at||'');div.append(b,small);row.appendChild(div);
+        if(+v.revision_no<(+state.selected.get('master_revision')||0)){
+          const btn=document.createElement('button');btn.type='button';btn.textContent='Restaurar';btn.addEventListener('click',()=>restoreVersion(+v.revision_no));row.appendChild(btn);
+        }
+        area.appendChild(row);
+      }
+      if(h.base_available){const row=document.createElement('div');row.className='me-history-row';const b=document.createElement('b');b.textContent='Versión 0 · Maestro V67';row.appendChild(b);const btn=document.createElement('button');btn.type='button';btn.textContent='Restaurar base';btn.addEventListener('click',()=>restoreVersion(0));row.appendChild(btn);area.appendChild(row);}
+    }catch(e){area.textContent='No fue posible recuperar el historial: '+e.message;}
+  }
+  async function restoreVersion(target){
+    const f=state.selected;if(!f||state.selectedIsNew||state.busy)return;
+    if(state.dirty){alert('Descarta o guarda los cambios actuales antes de restaurar.');return;}
+    const reason=$('me-form-reason').value.trim();if(reason.length<8){alert('Escribe un motivo de restauración de al menos ocho caracteres.');$('me-form-reason').focus();return;}
+    if(!confirm('Se creará una NUEVA versión que restaura la versión '+target+'. El historial anterior no se eliminará. ¿Continuar?'))return;
+    state.busy=true;try{
+      const response=await api(cfg.restoreUrl,{method:'POST',body:JSON.stringify({annotation_uuid:idOf(f),target_revision:target,expected_revision:+f.get('master_revision')||0,base_sha256:cfg.baseSha,reason})});
+      const saved=rebuildFeatureFromServer(response.feature);state.selected=null;selectFeature(saved,true);updateStats();renderList();msg('Restauración registrada como versión '+response.revision_no+'.');
+    }catch(e){msg('No se pudo restaurar: '+e.message,'error');alert(e.message);}finally{state.busy=false;}
+  }
+  async function save(){
+    const f=state.selected;if(!f||!state.dirty||state.busy)return;
+    const reason=$('me-form-reason').value.trim();
+    if(reason.length<8){alert('Escribe por qué corriges esta copa (mínimo 8 caracteres).');$('me-form-reason').focus();return;}
+    if((isNew||state.modified)&&!geometryInsideMap(f)){alert('La geometría cae fuera de la extensión del ortomosaico. Corrígela antes de guardar.');return;}
+    const isNew=state.selectedIsNew;
+    if(!isNew && f.get('review_status')==='accepted'&&state.modified){alert('Esta copa aparece aceptada históricamente. Revisa su estado antes de editarla.');return;}
+    const body={attributes:attrs(),reason,base_sha256:cfg.baseSha};
+    if(isNew){body.geometry=geometryForServer(f);}else{
+      body.annotation_uuid=idOf(f);body.expected_revision=+f.get('master_revision')||0;
+      if(state.modified)body.geometry=geometryForServer(f);
+    }
+    state.busy=true;setDirty(true);$('me-save').textContent='Guardando...';
+    try{
+      const response=await api(isNew?cfg.createUrl:cfg.saveUrl,{method:'POST',body:JSON.stringify(body)});
+      if(isNew)state.draftSource.removeFeature(f);
+      const saved=rebuildFeatureFromServer(response.feature);
+      state.selected=null;state.selectedIsNew=false;clearSnapshot();
+      selectFeature(saved,false);updateStats();renderList();
+      msg('Copa guardada como versión '+response.revision_no+'. El registro NO queda aprobado para entrenamiento.');
+    }catch(e){msg('Error guardando: '+e.message,'error');alert('No se guardó la modificación.\n'+e.message+'\nTus cambios siguen en pantalla.');}
+    finally{state.busy=false;$('me-save').textContent='Guardar esta copa';setDirty(state.dirty);}
+  }
+  function bindControls(){
+    $('me-search').addEventListener('input',applyFilters);
+    $('me-status-filter').addEventListener('change',applyFilters);
+    $('me-species-filter').addEventListener('change',applyFilters);
+    $('me-clear-filters').addEventListener('click',()=>{$('me-search').value='';$('me-status-filter').value='all';$('me-species-filter').value='all';applyFilters();});
+    $('me-tool-inspect').addEventListener('click',()=>switchMode('inspect'));
+    $('me-tool-vertices').addEventListener('click',()=>{if(!state.selected){alert('Selecciona primero una copa.');return;}switchMode('vertices');});
+    $('me-tool-new').addEventListener('click',()=>switchMode('new'));
+    $('me-undo').addEventListener('click',()=>{if(state.dirty&&confirm('Descartar el borrador de esta copa?')){discardQuiet();msg('Borrador descartado; no se modificó el historial.');}});
+    $('me-discard').addEventListener('click',()=>{if(state.dirty&&confirm('Descartar cambios no guardados?')){discardQuiet();msg('Cambios locales descartados.');}});
+    $('me-save').addEventListener('click',save);
+    $('me-refresh-history').addEventListener('click',refreshHistory);
+    for(const id of ['me-form-status','me-form-species','me-form-visibility','me-form-confidence','me-form-tree','me-form-note']){
+      $(id).addEventListener('input',()=>{if(state.selected)setDirty(true);});
+      $(id).addEventListener('change',()=>{if(state.selected)setDirty(true);});
+    }
+    $('me-fit').addEventListener('click',()=>state.map.getView().fit(state.extent,{size:state.map.getSize(),padding:[22,22,22,22],duration:250}));
+    $('me-zoom-in').addEventListener('click',()=>state.map.getView().setZoom(Math.min(zoomLimit(),(state.map.getView().getZoom()||0)+1)));
+    $('me-zoom-out').addEventListener('click',()=>state.map.getView().setZoom(Math.max(0,(state.map.getView().getZoom()||0)-1)));
+    $('me-mask-opacity').addEventListener('input',evt=>{state.maskOpacity=(+evt.target.value)/100;$('me-mask-opacity-label').textContent=evt.target.value+'%';state.vector.changed();});
+    $('me-toggle-labels').addEventListener('click',()=>{state.labels=!state.labels;$('me-toggle-labels').classList.toggle('is-active',state.labels);$('me-toggle-labels').setAttribute('aria-pressed',String(state.labels));state.vector.changed();});
+    $('me-toggle-masks').addEventListener('click',()=>{state.masks=!state.masks;$('me-toggle-masks').classList.toggle('is-active',state.masks);$('me-toggle-masks').setAttribute('aria-pressed',String(state.masks));state.vector.setVisible(state.masks);});
+    window.addEventListener('beforeunload',evt=>{if(state.dirty){evt.preventDefault();evt.returnValue='';}});
+    document.addEventListener('keydown',evt=>{if(evt.key==='Escape'&&!(evt.target instanceof HTMLInputElement)&&!(evt.target instanceof HTMLTextAreaElement)){switchMode('inspect');}});
+  }
+  async function start(){
+    if(!window.ol||!window.proj4)throw new Error('Falta OpenLayers o Proj4. Verifica las bibliotecas locales del editor original.');
+    msg('Cargando ortomosaico y geometrías; no se alterará V67.');
+    const [manifest,base,changes]=await Promise.all([api(cfg.hdManifestUrl),api(cfg.annotationsUrl),api(cfg.changesUrl)]);
+    const m=manifest.manifest||manifest;
+    if(changes.base_sha256!==cfg.baseSha)throw Error('La capa de ediciones no coincide con el hash maestro.');
+    if(!/^EPSG:(326|327)\d{2}$/.test(m.crs||'')||!Array.isArray(m.extent)||m.extent.length!==4||!Array.isArray(m.origin)||m.origin.length!==2||!Array.isArray(m.resolutions)||!m.resolutions.length||!Array.isArray(base.features)||base.features.length!==cfg.expectedCount){throw Error('Manifiesto UTM o geometrías base incompatibles.');}
+    state.crs=m.crs;state.extent=m.extent.map(Number);state.resolutions=m.resolutions.map(Number);state.format=new ol.format.GeoJSON();
+    if([...state.extent,...m.origin,...state.resolutions].some(n=>!Number.isFinite(Number(n))))throw Error('Valores geoespaciales no numéricos.');
+    const epsg=+m.crs.split(':')[1],zone=epsg%100;if(zone<1||zone>60)throw Error('Zona UTM incorrecta.');
+    proj4.defs(state.crs,'+proj=utm +zone='+zone+(epsg>=32700?' +south':'')+' +datum=WGS84 +units=m +no_defs');
+    const projection=new ol.proj.Projection({code:state.crs,units:'m',extent:state.extent});ol.proj.addProjection(projection);
+    ol.proj.addCoordinateTransforms('EPSG:4326',projection,c=>proj4('EPSG:4326',state.crs,c),c=>proj4(state.crs,'EPSG:4326',c));
+    const grid=new ol.tilegrid.TileGrid({extent:state.extent,origin:m.origin.map(Number),resolutions:state.resolutions,tileSize:+m.tile_size||256});
+    const tiles=new ol.source.XYZ({url:cfg.tileTemplate,projection,tileGrid:grid,wrapX:false,transition:0});
+    state.source=new ol.source.Vector();state.draftSource=new ol.source.Vector();
+    for(const raw of base.features){try{const feature=featureFromRaw(raw);addToIndex(feature);if(!ol.extent.intersects(feature.getGeometry().getExtent(),state.extent))state.outside++;}catch(e){state.invalid++;console.warn('Máscara base inválida',raw?.properties?.annotation_uuid,e);}}
+    for(const change of changes.changes||[]){try{rebuildFeatureFromServer(change.feature);}catch(e){state.invalid++;console.warn('Revisión no representable',change.annotation_uuid,e);}}
+    const styles=new Map();
+    function styleFor(f,resolution){
+      if(!state.masks)return null;
+      const st=statusOf(f);if(!filtered(f))return null;
+      const chosen=f===state.selected;
+      const color=chosen?'#ffd05b':colors[st]||colors.pending;
+      const text=state.labels&&resolution<1.3?labelOf(f):'';
+      const key=[st,chosen,state.maskOpacity,text].join(':');
+      if(!styles.has(key)){
+        // Se usa transparencia contenida para mantener visible la textura de las copas.
+        const hex=color.replace('#','');const rgb=parseInt(hex,16);const r=rgb>>16,g=(rgb>>8)&255,b=rgb&255;
+        styles.set(key,new ol.style.Style({stroke:new ol.style.Stroke({color:chosen?'#ffce4c':color,width:chosen?3.5:1.7}),fill:new ol.style.Fill({color:`rgba(${r},${g},${b},${(chosen?.21:.08)*state.maskOpacity})`}),text:text?new ol.style.Text({text,font:'bold 11px sans-serif',fill:new ol.style.Fill({color:'#fff'}),stroke:new ol.style.Stroke({color:'#102733',width:3}),overflow:true}):undefined}));
+        if(styles.size>4000)styles.clear();
+      }
+      return styles.get(key);
+    }
+    state.vector=new ol.layer.Vector({source:state.source,style:styleFor,updateWhileInteracting:false});
+    const draftLayer=new ol.layer.Vector({source:state.draftSource,style:new ol.style.Style({stroke:new ol.style.Stroke({color:'#ffd05b',width:3}),fill:new ol.style.Fill({color:'rgba(255,208,91,.16)'})})});
+    state.map=new ol.Map({target:'me-map',layers:[new ol.layer.Tile({source:tiles}),state.vector,draftLayer],view:new ol.View({projection,center:ol.extent.getCenter(state.extent),resolutions:state.resolutions,zoom:0,extent:state.extent})});
+    state.modifyCollection=new ol.Collection();state.modify=new ol.interaction.Modify({features:state.modifyCollection});state.modify.setActive(false);state.map.addInteraction(state.modify);
+    state.modify.on('modifystart',()=>{if(state.selected && !state.snapshot)state.snapshot=snapshotOf(state.selected);});
+    state.modify.on('modifyend',()=>{if(state.selected){state.modified=true;setDirty(true);updateMetrics();if(!geometryInsideMap(state.selected))alertBox('Atención: el contorno sale de la extensión del ortomosaico. Corrige antes de guardar.');else alertBox('');msg('Contorno modificado. Debes guardar para conservar esta versión.');}});
+    state.map.on('singleclick',event=>{
+      if(state.mode==='new')return;
+      if(state.mode==='vertices')return;
+      const found=state.map.forEachFeatureAtPixel(event.pixel,f=>f,{hitTolerance:5,layerFilter:layer=>layer===state.vector});
+      if(found)selectFeature(found,false);
+    });
+    state.map.on('pointermove',evt=>{const c=evt.coordinate;if(!c)return;$('me-map-coords').textContent='UTM: '+c[0].toFixed(1)+' E / '+c[1].toFixed(1)+' N';});
+    state.map.getView().on('change:resolution',()=>{const r=state.map.getView().getResolution();$('me-map-scale').textContent='Resolución: '+(r*100).toFixed(1)+' cm/píxel de pantalla';});
+    tiles.on('tileloaderror',()=>alertBox('Algunas teselas HD no pudieron cargarse; revisa la consola y la ruta de mosaicos.'));
+    bindControls();renderList();updateStats();state.map.getView().fit(state.extent,{size:state.map.getSize(),padding:[23,23,23,23]});
+    $('me-crs').textContent=state.crs;
+    if(state.invalid||state.outside)alertBox('Geometrías no representables: '+state.invalid+' · Fuera de la extensión: '+state.outside+'. Valida coordenadas antes de editar.');
+    msg('Laboratorio listo: '+state.features.length+' copas · Selecciona una para comenzar.');
+  }
+  start().catch(err=>{console.error('SIGMAD Master Editor',err);msg('No pudo iniciarse el editor: '+err.message,'error');alertBox('No se realizaron cambios. Comprueba dependencias, rutas y manifiesto.');});
+})();

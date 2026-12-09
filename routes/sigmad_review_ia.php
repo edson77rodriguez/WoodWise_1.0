@@ -4,6 +4,7 @@ use App\Http\Controllers\SigmadReviewController;
 use App\Http\Controllers\SigmadSamController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\SigmadMasterWorkspaceController;
+use App\Http\Controllers\SigmadMasterEditorController;
 
 // Módulo exclusivo para personal Administrador: comprueba rol en CADA operación.
 Route::middleware(['auth'])->prefix('campo/revision-ia')->group(function () {
@@ -20,4 +21,18 @@ Route::middleware(['auth'])->prefix('campo/revision-ia')->group(function () {
 
 Route::get('/master/{analysisUuid}/annotations',[SigmadMasterWorkspaceController::class, 'annotations']
 )->name('campo.review.master.annotations');
+    // SIGMAD V0.12.2: editor maestro independiente y versionado (no usa misiones).
+    Route::get('/master/{analysisUuid}/editor', [SigmadMasterEditorController::class, 'index'])
+        ->name('campo.master.editor.index');
+    Route::get('/master/{analysisUuid}/edits', [SigmadMasterEditorController::class, 'changes'])
+        ->name('campo.master.editor.changes');
+    Route::post('/master/{analysisUuid}/annotation/save', [SigmadMasterEditorController::class, 'save'])
+        ->name('campo.master.editor.save');
+    Route::post('/master/{analysisUuid}/annotation/create', [SigmadMasterEditorController::class, 'create'])
+        ->name('campo.master.editor.create');
+    Route::get('/master/{analysisUuid}/annotation/history', [SigmadMasterEditorController::class, 'history'])
+        ->name('campo.master.editor.history');
+    Route::post('/master/{analysisUuid}/annotation/restore', [SigmadMasterEditorController::class, 'restore'])
+        ->name('campo.master.editor.restore');
+
 });
