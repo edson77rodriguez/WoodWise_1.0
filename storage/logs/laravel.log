@@ -1895,3 +1895,11 @@ ERR_NGROK_3200
 [stacktrace]
 #0 {main}
 "} 
+[2026-12-09 04:27:46] local.ERROR: strict_types declaration must be the very first statement in the script {"exception":"[object] (Symfony\\Component\\ErrorHandler\\Error\\FatalError(code: 0): strict_types declaration must be the very first statement in the script at C:/Users/rodri/Downloads/WW_V1/WoodWise_1.0/app/Console/Commands/SigmadMasterPrepare.php:4)
+[stacktrace]
+#0 {main}
+"} 
+[2026-12-09 04:27:46] local.ERROR: strict_types declaration must be the very first statement in the script {"exception":"[object] (Symfony\\Component\\ErrorHandler\\Error\\FatalError(code: 0): strict_types declaration must be the very first statement in the script at C:/Users/rodri/Downloads/WW_V1/WoodWise_1.0/app/Console/Commands/SigmadMasterPrepare.php:4)
+[stacktrace]
+#0 {main}
+"} 
