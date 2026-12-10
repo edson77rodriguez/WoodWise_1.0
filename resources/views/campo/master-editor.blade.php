@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-sectors.css') }}?v=0130">
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-scientific-dataset.css') }}?v=0131">
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-premium.css') }}?v=0133manual1">
-<link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-export.css') }}?v=0134">
+<link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-export.css') }}?v=0135">
 @endpush
 
 @section('content')
@@ -52,14 +52,16 @@
   <div class="me-shell">
     <aside class="me-sidebar" aria-label="Explorador de anotaciones">
       <div class="me-section-head"><div><span class="me-kicker">EXPLORAR</span><h2>Copas del análisis</h2></div><span class="me-bubble" id="me-list-count">—</span></div>
-      <!-- SIGMAD V0.13.4 · Exportación de segmentación, independiente de Campo -->
+      <!-- SIGMAD V0.13.5 · Exportación de segmentación, independiente de Campo -->
       <details id="me-export-panel" class="me-export-panel">
-        <summary>↓ Exportar copas <span>V0.13.4</span></summary>
+        <summary>↓ Dataset · Exportar copas <span>V0.13.5</span></summary>
         <div class="me-export-body">
-          <p>Descarga la capa base y las últimas revisiones del servidor, sin incluir borradores.</p>
-          <button id="me-export-full" type="button">Descargar capa completa</button>
-          <button id="me-export-reviewed" type="button">Descargar corregidas, nuevas y aceptadas</button>
-          <small>Subconjunto exploratorio. No autoriza entrenamiento. Incluye las fusiones históricas con estado cambiado; verifica su identidad.</small>
+          <p>Consolida la base V67 y los cambios guardados. No incluye borradores.</p>
+          <button id="me-export-audit" type="button">Consultar avance y calidad</button>
+          <p id="me-export-audit-summary" class="me-export-audit-summary" hidden></p>
+          <button id="me-export-full" type="button">Descargar capa completa · GeoJSON</button>
+          <button id="me-export-reviewed" type="button">Descargar copas corregidas · GeoJSON</button>
+          <small>Incluye corregidas, nuevas y aceptadas. No exige dictamen geométrico. No autoriza entrenamiento. El exportador de dictámenes vigentes sigue separado en Campo y QA.</small>
           <p id="me-export-status" role="status" aria-live="polite">Sin exportación.</p>
         </div>
       </details>
@@ -291,5 +293,5 @@
 <script src="{{ asset('sigmad-master-editor-assets/master-sectors.js') }}?v=0130" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-scientific-dataset.js') }}?v=0131" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-premium.js') }}?v=0133manual1" defer></script>
-<script src="{{ asset('sigmad-master-editor-assets/master-export.js') }}?v=0134" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-export.js') }}?v=0135" defer></script>
 @endsection

@@ -1,0 +1,16 @@
+/* SIGMAD V0.13.5 · panel compacto, sin modificar layout ni interacciones del mapa */
+.me-export-panel{flex:0 0 auto;border:1px solid #b9cfc9;border-radius:10px;margin:6px 0;padding:0;color:inherit;min-width:0}
+.me-export-panel summary{cursor:pointer;font-weight:650;padding:9px 10px;font-size:13px}
+.me-export-panel summary span{float:right;font-weight:400;font-size:10px;opacity:.7}
+.me-export-body{padding:0 10px 10px;display:grid;gap:7px;font-size:12px}
+.me-export-body p{margin:0;line-height:1.4}
+.me-export-body small{font-size:11px;line-height:1.4;opacity:.8}
+.me-export-body button{padding:8px 9px;border:1px solid #327c6b;border-radius:7px;background:#176b59;color:#fff;text-align:left;font:inherit;cursor:pointer}
+.me-export-body button+button{background:transparent;color:inherit}
+.me-export-body button:disabled{opacity:.5;cursor:wait}
+.me-export-body button:focus-visible,.me-export-panel summary:focus-visible{outline:2px solid #47aa92;outline-offset:2px}
+#me-export-status{overflow-wrap:anywhere;font-size:11px;max-height:100px;overflow:auto}
+#me-export-status[data-error=yes]{color:#b44a4a}
+
+.me-export-audit-summary{white-space:pre-line;padding:8px;border:1px solid #b9cfc9;border-radius:7px;line-height:1.5}
+.me-export-audit-summary[hidden]{display:none}

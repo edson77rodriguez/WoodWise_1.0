@@ -1,4 +1,4 @@
-/* SIGMAD V0.13.4 — Exportación de segmentación. Exclusivamente GET.
+/* SIGMAD V0.13.5 — Exportación de segmentación. Exclusivamente GET.
  * El servidor es la fuente de verdad. No usa geometrías de borradores.
  */
 (() => {
@@ -7,7 +7,7 @@
  const panel=document.getElementById('me-export-panel');
  if(!cfg||!panel)return;
  const $=id=>document.getElementById(id);
- const buttons=[$('me-export-full'),$('me-export-reviewed')];
+ const buttons=[$('me-export-full'),$('me-export-reviewed'),$('me-export-audit')];
  const say=(s,error=false)=>{$('me-export-status').textContent=s;$('me-export-status').dataset.error=error?'yes':'no';};
  const fail=s=>{throw new Error(s);};
  const sha=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
@@ -44,17 +44,48 @@
    const full=Array.from(map.values());
    return {full,legacy,replaced,added,versioned:seen.size};
  }
+ function candidates(result){
+   return result.full.filter(f=>['edited','added','accepted'].includes(f.properties.review_status));
+ }
+ function audit(result){
+   const subset=candidates(result), legacy=new Set(result.legacy);
+   const stats={total:result.full.length,candidates:subset.length,versioned:result.versioned,holes:0,multipolygons:0,legacy_split:0,unknown_species:0,pinus_lawsonii:0,status_counts:{}};
+   for(const f of result.full){const k=f.properties.review_status;stats.status_counts[k]=(stats.status_counts[k]||0)+1;}
+   for(const f of subset){
+     const g=f.geometry,p=f.properties,polys=g.type==='Polygon'?[g.coordinates]:g.coordinates;
+     if(polys.some(r=>r.length>1))stats.holes++;
+     if(g.type==='MultiPolygon')stats.multipolygons++;
+     if(legacy.has(p.annotation_uuid)||p.master_split_requires_validation)stats.legacy_split++;
+     if(!p.species||p.species==='ND')stats.unknown_species++;
+     if(p.species==='PL')stats.pinus_lawsonii++;
+   }
+   return stats;
+ }
+ function showAudit(stats){
+   const el=$('me-export-audit-summary');
+   el.hidden=false;
+   el.textContent=[
+     stats.total+' anotaciones · '+stats.versioned+' versionadas',
+     stats.candidates+' candidatas (corregidas, nuevas, aceptadas)',
+     (stats.status_counts.pending||0)+' pendientes · '+(stats.status_counts.rejected||0)+' rechazadas · '+(stats.status_counts.split||0)+' fusiones históricas pendientes',
+     stats.holes+' con huecos · '+stats.multipolygons+' multipolígonos',
+     stats.legacy_split+' candidatas con división por verificar',
+     stats.pinus_lawsonii+' Pinus lawsonii · '+stats.unknown_species+' especie ND',
+     'Control estructural; no verifica topología ni cobertura de sectores.'
+   ].join('\n');
+ }
  function makeExport(result,mode){
-   const features=mode==='effective'?result.full:result.full.filter(f=>['edited','added','accepted'].includes(f.properties.review_status));
+   const features=mode==='effective'?result.full:candidates(result);
    const counts={};
    for(const f of features){const s=f.properties.review_status;counts[s]=(counts[s]||0)+1;}
    return {type:'FeatureCollection',features,sigmad_export:{
-     schema:'sigmad-segmentation-snapshot-v0134',analysis_uuid:cfg.analysisUuid,
-     base_revision:Number(cfg.baseRevision),base_sha256:cfg.baseSha,geometry_crs:'EPSG:4326',mode,
+     schema:'sigmad-segmentation-snapshot-v0135',analysis_uuid:cfg.analysisUuid,
+     base_revision:Number(cfg.baseRevision),base_sha256:cfg.baseSha,geometry_crs:'EPSG:4326',crs:'EPSG:4326',mode,
+     only_current_geometry_reviews:false,is_field_ground_truth:false,
      base_count:Number(cfg.expectedCount),versioned_count:result.versioned,replaced_count:result.replaced,new_count:result.added,
      effective_count:result.full.length,export_count:features.length,status_counts:counts,
      legacy_split_requires_verification:result.legacy,exported_at_utc:new Date().toISOString(),
-     training_approved:false,annotation_completeness_verified:false,
+     training_approved:false,annotation_completeness_verified:false,quality_summary:audit(result),
      warning:'Instantánea persistida, no dataset listo para entrenar. Revisar regiones completas, especies, divisiones y dictámenes. Áreas históricas no recalculadas; no se verifica topología en navegador.'
    }};
  }
@@ -86,14 +117,16 @@
      const edits=await (await get(cfg.changesUrl)).json();
      const result=merge(base,edits);
      guard();
+     showAudit(audit(result));
+     if(mode==='audit'){say('Consulta actualizada desde el servidor. No se descargó ni modificó ningún archivo.');return;}
      const fc=makeExport(result,mode);
      const text=JSON.stringify(fc);
      const encoded=new TextEncoder().encode(text);
      const digest=await sha(encoded);
      guard();
-     const prefix=mode==='effective'?'SIGMAD_MASTER_EFFECTIVE':'SIGMAD_REVISADAS_EXPLORATORIAS';
+     const prefix=mode==='effective'?'SIGMAD_MASTER_EFFECTIVE':'SIGMAD_geometrias_corregidas';
      const suffix=new Date().toISOString().replace(/[:.]/g,'-');
-     const filename=prefix+'_'+suffix+'.geojson';
+     const filename=prefix+'_'+cfg.analysisUuid+'_'+suffix+'.geojson';
      download(encoded,filename,'application/geo+json');
      say('Descarga iniciada: '+fc.features.length+' anotaciones · '+result.versioned+' versionadas. SHA-256: '+digest+'. No incluye borradores.');
    }catch(e){say(e.message||String(e),true);}
@@ -101,4 +134,5 @@
  }
  buttons[0].addEventListener('click',()=>void run('effective'));
  buttons[1].addEventListener('click',()=>void run('reviewed_exploratory'));
+ buttons[2].addEventListener('click',()=>void run('audit'));
 })();
