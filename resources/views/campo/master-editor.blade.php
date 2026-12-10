@@ -1,6 +1,6 @@
 @extends('layouts.uav')
 
-@section('title', 'SIGMAD · Laboratorio Maestro de Anotación V0.13.3')
+@section('title', 'SIGMAD · Laboratorio Maestro de Anotación V0.13.4')
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('sigmad-campo-assets/vendor/ol.css') }}">
@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-sectors.css') }}?v=0130">
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-scientific-dataset.css') }}?v=0131">
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-premium.css') }}?v=0133manual1">
+<link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-export.css') }}?v=0134">
 @endpush
 
 @section('content')
@@ -25,7 +26,7 @@
   <header class="me-topbar">
     <div class="me-brand">
       <div class="me-mark">S<span>•</span></div>
-      <div><div class="me-kicker">SIGMAD / Inteligencia geoespacial</div><h1>Laboratorio maestro <small>V0.13.3</small></h1></div>
+      <div><div class="me-kicker">SIGMAD / Inteligencia geoespacial</div><h1>Laboratorio maestro <small>V0.13.4</small></h1></div>
     </div>
     <div class="me-topmeta">
       <div class="me-workspace-actions" aria-label="Opciones del espacio de trabajo">
@@ -51,6 +52,17 @@
   <div class="me-shell">
     <aside class="me-sidebar" aria-label="Explorador de anotaciones">
       <div class="me-section-head"><div><span class="me-kicker">EXPLORAR</span><h2>Copas del análisis</h2></div><span class="me-bubble" id="me-list-count">—</span></div>
+      <!-- SIGMAD V0.13.4 · Exportación de segmentación, independiente de Campo -->
+      <details id="me-export-panel" class="me-export-panel">
+        <summary>↓ Exportar copas <span>V0.13.4</span></summary>
+        <div class="me-export-body">
+          <p>Descarga la capa base y las últimas revisiones del servidor, sin incluir borradores.</p>
+          <button id="me-export-full" type="button">Descargar capa completa</button>
+          <button id="me-export-reviewed" type="button">Descargar corregidas, nuevas y aceptadas</button>
+          <small>Subconjunto exploratorio. No autoriza entrenamiento. Incluye las fusiones históricas con estado cambiado; verifica su identidad.</small>
+          <p id="me-export-status" role="status" aria-live="polite">Sin exportación.</p>
+        </div>
+      </details>
       <label class="me-search-wrap"><span aria-hidden="true">⌕</span><input id="me-search" type="search" placeholder="OBJ_075, MAN-0041, Eq10055..." autocomplete="off" aria-label="Buscar anotación"></label>
       <div class="me-filter-wrap"><select id="me-status-filter" aria-label="Filtrar estado"><option value="all">Todos los estados</option><option value="pending">Pendientes</option><option value="edited">Corregidas</option><option value="added">Añadidas</option><option value="split">Fusiones por revisar</option><option value="rejected">Rechazadas</option><option value="accepted">Aceptadas históricas</option><option value="superseded">Padres sustituidos</option></select><select id="me-species-filter" aria-label="Filtrar especie"><option value="all">Todas las especies</option><option value="PL">Pinus lawsonii</option><option value="QR">Quercus rugosa</option><option value="O">Otra</option><option value="ND">No determinada</option></select></div>
       <div class="me-list-toolbar"><span id="me-visible-label">Cargando...</span><button id="me-clear-filters" type="button">Restablecer</button></div>
@@ -279,4 +291,5 @@
 <script src="{{ asset('sigmad-master-editor-assets/master-sectors.js') }}?v=0130" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-scientific-dataset.js') }}?v=0131" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-premium.js') }}?v=0133manual1" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-export.js') }}?v=0134" defer></script>
 @endsection
