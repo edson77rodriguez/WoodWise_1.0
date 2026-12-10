@@ -17,7 +17,7 @@
     mode:'inspect', filterStatus:'all', filterSpecies:'all', query:'', labels:false, masks:true, showRejected:false,
     maskOpacity:.75, crs:'', extent:[], resolutions:[], viewResolutions:[], format:null, modify:null, draw:null,
     modifyCollection:null, busy:false, versionedCount:0, invalid:0, outside:0, geometryEditMethod:null,
-    formBaseline:null, saveUncertain:false };
+    formBaseline:null, saveUncertain:false, sectorFilter:null, sectorSize:50 };
 
   const msg = (message, type='info') => {
     $('me-map-tip').textContent = message;
@@ -64,7 +64,7 @@
     return original||'NUEVA COPA';
   }
   function statusOf(f){return String(f?.get('review_status')||'pending');}
-  function filtered(f){return (state.showRejected||state.filterStatus==='rejected'||state.filterStatus!=='all'||statusOf(f)!=='rejected') && (state.filterStatus==='all'||state.filterStatus===statusOf(f)) && (state.filterSpecies==='all'||state.filterSpecies===(f.get('species')||'ND')) && (!state.query||[labelOf(f),f.get('annotation_uuid'),f.get('field_tree_id')].some(v=>String(v||'').toLowerCase().includes(state.query)));}
+  function filtered(f){return (!state.sectorFilter || window.SIGMAD_SECTOR_CORE?.idForExtent(f.getGeometry()?.getExtent(),state.sectorSize)===state.sectorFilter) && (state.showRejected||state.filterStatus==='rejected'||state.filterStatus!=='all'||statusOf(f)!=='rejected') && (state.filterStatus==='all'||state.filterStatus===statusOf(f)) && (state.filterSpecies==='all'||state.filterSpecies===(f.get('species')||'ND')) && (!state.query||[labelOf(f),f.get('annotation_uuid'),f.get('field_tree_id')].some(v=>String(v||'').toLowerCase().includes(state.query)));}
   function addToIndex(feature){const id=idOf(feature);if(!id)throw Error('Anotación sin UUID'); if(state.featureIndex.has(id))throw Error('UUID duplicado '+id);state.featureIndex.set(id,feature);state.features.push(feature);}
   function rebuildFeatureFromServer(raw) {
     const fresh=featureFromRaw(raw);
@@ -232,6 +232,7 @@
     $('me-split').textContent=counts.split||0;
     $('me-versioned').textContent=state.features.filter(f=>(+f.get('master_revision')||0)>0).length;
     $('me-render-count').textContent='Capa: '+state.features.length+' anotaciones';
+    window.dispatchEvent(new Event('sigmad:master:inventory-changed'));
   }
   function renderList(){
     const list=$('me-crown-list');list.replaceChildren();const visible=state.features.filter(filtered);
@@ -658,7 +659,7 @@
       updateStats();renderList();state.vector.changed();
       signalSafety('server-operation',{operation:'split'});
     }
-    window.SIGMAD_MASTER_BRUSH_BRIDGE = Object.freeze({state, switchMode, selectFeature, setDirty, updateMetrics, msg, alertBox, api, applySplitResult, readPersistedState, retryVerify});
+    window.SIGMAD_MASTER_BRUSH_BRIDGE = Object.freeze({state, switchMode, selectFeature, renderList, setDirty, updateMetrics, msg, alertBox, api, applySplitResult, readPersistedState, retryVerify});
     window.dispatchEvent(new Event('sigmad:master:brush-bridge'));
     bindControls();renderList();updateStats();state.map.getView().fit(state.extent,{size:state.map.getSize(),padding:[23,23,23,23]});
     state.map.getView().dispatchEvent('change:resolution');

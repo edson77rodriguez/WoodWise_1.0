@@ -1,6 +1,6 @@
 @extends('layouts.uav')
 
-@section('title', 'SIGMAD · Laboratorio Maestro de Anotación V0.12.9')
+@section('title', 'SIGMAD · Laboratorio Maestro de Anotación V0.13.0')
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('sigmad-campo-assets/vendor/ol.css') }}">
@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-delete.css') }}?v=0128fix1">
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-workspace-ux.css') }}?v=0128ux3">
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-safety.css') }}?v=0129">
+<link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-sectors.css') }}?v=0130">
 @endpush
 
 @section('content')
@@ -22,7 +23,7 @@
   <header class="me-topbar">
     <div class="me-brand">
       <div class="me-mark">S<span>•</span></div>
-      <div><div class="me-kicker">SIGMAD / Inteligencia geoespacial</div><h1>Laboratorio maestro <small>V0.12.9</small></h1></div>
+      <div><div class="me-kicker">SIGMAD / Inteligencia geoespacial</div><h1>Laboratorio maestro <small>V0.13.0</small></h1></div>
     </div>
     <div class="me-topmeta">
       <div class="me-workspace-actions" aria-label="Opciones del espacio de trabajo">
@@ -69,6 +70,7 @@
             <button id="me-layout-inspector" class="me-tool me-panel-toggle" type="button" aria-pressed="true" title="Mostrar u ocultar inspector (Alt + 2)">▤ <span>Inspector</span></button>
           </div>
           <button id="me-delete-quick" class="me-tool me-delete-quick" type="button" title="Eliminar copa seleccionada (guardado directo, con motivo)" disabled>✕ <span>Eliminar copa</span></button>
+          <button id="me-sector-toggle" class="me-tool me-sector-launch" type="button" aria-expanded="false" aria-controls="me-sector-panel" title="Gestión operativa por cuadrícula UTM">▦ <span>Sectores</span></button>
           <button id="me-qa-launch" class="me-tool me-qa-launch" type="button" aria-expanded="false" aria-controls="me-qa-panel" title="Auditoría científica exploratoria de máscaras">◎ <span>Auditoría QA</span></button>
           <button id="me-toggle-labels" class="me-tool" type="button" aria-pressed="false"># <span>IDs</span></button><button id="me-toggle-masks" class="me-tool is-active" type="button" aria-pressed="true">◈ <span>Máscaras</span></button><button id="me-fit" class="me-tool" type="button">⛶ <span>Área</span></button><button id="me-zoom-in" class="me-tool" type="button" title="Acercar un nivel">＋</button><button id="me-zoom-out" class="me-tool" type="button" title="Alejar un nivel">−</button><button id="me-zoom-detail" class="me-tool me-zoom-detail" type="button" title="Acercar hasta 16 veces sobre el último nivel nativo (ampliación digital)">⌕ <span>Detalle ×16</span></button><button id="me-zoom-native" class="me-tool me-zoom-native" type="button" title="Volver al nivel de resolución nativa del ortomosaico" disabled>↩ <span>Nativo</span></button></div>
       </div>
@@ -121,6 +123,18 @@
           </div>
         </section>
         <div id="me-map-alert" class="me-map-alert" hidden></div>
+        <!-- SIGMAD V0.13.0: cuadrícula UTM para ORGANIZAR trabajo; NO parcelas de campo. -->
+        <section id="me-sector-panel" class="me-sector-panel" aria-label="Revisión operativa por sectores" hidden>
+          <header class="me-sector-head"><div><span class="me-kicker">SIGMAD / ORGANIZACIÓN FORESTAL</span><h2>Revisión por sectores</h2></div><button type="button" id="me-sector-close" aria-label="Cerrar panel de sectores">×</button></header>
+          <p class="me-sector-description">Cuadrícula UTM operativa para revisar copas. <strong>No representa parcelas de campo</strong> ni valida automáticamente árboles.</p>
+          <div class="me-sector-toolbar"><label for="me-sector-size">Celda UTM</label><select id="me-sector-size"><option value="25">25 × 25 m</option><option value="50" selected>50 × 50 m</option><option value="100">100 × 100 m</option></select><label class="me-sector-grid-switch"><input type="checkbox" id="me-sector-grid" checked> Límites</label></div>
+          <div class="me-sector-summary" id="me-sector-summary" aria-live="polite"><span>Cargando sectores…</span></div>
+          <div class="me-sector-focused" id="me-sector-focused" role="status">Mostrando todo el análisis.</div>
+          <div class="me-sector-controls"><button type="button" id="me-sector-clear">Ver todo</button><button type="button" id="me-sector-next">Siguiente pendiente</button><button type="button" id="me-sector-export">↓ CSV</button></div>
+          <div class="me-sector-rows" id="me-sector-rows" role="list" aria-label="Sectores operativos"></div>
+          <div class="me-sector-pagination"><span id="me-sector-page-info">—</span><button type="button" id="me-sector-more" hidden>Mostrar más sectores</button></div>
+          <p class="me-sector-warning">“Versionada” indica una operación registrada, <strong>no aprobación geométrica ni verificación de campo</strong>. Cada copa pertenece a una celda según el centro de su envolvente; si ocupa varias celdas solo se cuenta una vez.</p>
+        </section>
         <!-- SIGMAD QA V0.12.8: panel no destructivo y sin autorización de entrenamiento -->
         <section id="me-qa-panel" class="me-qa-panel" aria-label="Auditoría científica de las copas" hidden>
           <div class="me-qa-head"><div><div class="me-kicker">SIGMAD / CONTROL DE CALIDAD</div><h2>Auditoría exploratoria</h2></div><button id="me-qa-close" type="button" aria-label="Cerrar auditoría">×</button></div>
@@ -235,7 +249,8 @@
 <script src="{{ asset('sigmad-master-editor-assets/master-quality-core.js') }}?v=0126qa1" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-workspace-ux.js') }}?v=0128ux3" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-safety-core.js') }}?v=0129" defer></script>
-<script src="{{ asset('sigmad-master-editor-assets/master-editor.js') }}?v=0129" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-sectors-core.js') }}?v=0130" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-editor.js') }}?v=0130" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-editor-studio.js') }}?v=0123" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-brush.js') }}?v=0128ux3" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-split.js') }}?v=0128ux3" defer></script>
@@ -243,4 +258,5 @@
 <script src="{{ asset('sigmad-master-editor-assets/master-geometry-review.js') }}?v=0128ux3" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-field-dataset.js') }}?v=0128a" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-safety.js') }}?v=0129" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-sectors.js') }}?v=0130" defer></script>
 @endsection
