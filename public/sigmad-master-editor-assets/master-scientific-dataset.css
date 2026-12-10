@@ -1,0 +1,27 @@
+/* SIGMAD V0.13.1 — panel científico legible en inspector, sin bloquear el mapa */
+.me-sd-panel{margin:20px 0 18px;padding:17px 16px 15px;border:1px solid rgba(14,116,144,.24);border-radius:15px;background:linear-gradient(125deg,rgba(15,118,110,.055),transparent 60%),var(--me-panel,#fff);color:inherit}
+.me-sd-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.me-sd-head h3{font-weight:750;font-size:16px;line-height:1.3;margin:3px 0 0}
+.me-sd-chip{font-size:10px;font-weight:750;letter-spacing:.02em;white-space:nowrap;border-radius:20px;padding:5px 8px;border:1px solid #cbd5e1;color:#475569;background:#f8fafc}
+.me-sd-chip[data-kind="candidate"]{background:#ecfdf5;border-color:#a7f3d0;color:#047857}
+.me-sd-chip[data-kind="excluded"]{background:#fff7ed;border-color:#fdba74;color:#9a3412}
+.me-sd-intro,.me-sd-caution{font-size:12px;line-height:1.55;color:#52637a;margin:12px 0}
+.me-sd-numbers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.me-sd-numbers>div{padding:10px 7px;display:flex;flex-direction:column;align-items:center;background:rgba(148,163,184,.11);border:1px solid rgba(148,163,184,.18);border-radius:10px}
+.me-sd-numbers strong{font-size:22px;line-height:1.1;letter-spacing:-.04em}
+.me-sd-numbers span{font-size:10px;color:#52637a;text-align:center;margin-top:4px}
+.me-sd-selected{font-size:12px;margin-top:11px;padding:10px 12px;background:rgba(255,255,255,.58);border:1px solid rgba(148,163,184,.3);border-radius:10px;line-height:1.5}
+.me-sd-selected p{margin:3px 0}
+.me-sd-reasons{font-size:11px;line-height:1.55;padding:10px 12px;margin-top:9px;border-radius:10px;border:1px solid rgba(217,119,6,.22);background:rgba(253,230,138,.12)}
+.me-sd-reasons strong{display:block;margin:5px 0 3px}
+.me-sd-reasons ul{margin:0 0 6px 18px;padding:0}
+.me-sd-reasons li{margin:3px 0}
+.me-sd-caution{font-size:11px}
+.me-sd-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.me-sd-actions button,.me-sd-actions a{background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;font:inherit;font-size:11px;font-weight:700;color:#164e63;text-decoration:none;cursor:pointer}
+.me-sd-actions button:hover,.me-sd-actions a:hover{background:#eff6ff}
+.me-sd-actions button:disabled{opacity:.45;cursor:wait}
+.me-sd-message{font-size:11px;line-height:1.55;color:#475569;margin:11px 0 0}
+.me-sd-message[data-error="1"]{color:#b91c1c}
+.me-sd-warning{display:block;color:#92400e;margin-top:11px;font-size:10px;line-height:1.6}
+@media(max-width:650px){.me-sd-panel{padding:12px}.me-sd-head{flex-direction:column}.me-sd-numbers strong{font-size:18px}}

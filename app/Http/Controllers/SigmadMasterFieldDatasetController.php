@@ -194,6 +194,27 @@ final class SigmadMasterFieldDatasetController extends Controller
         return ['stats'=>$tally,'rows'=>$rows,'features'=>$candidates];
     }
 
+    /**
+     * V0.13.1: fotografía de lectura de candidatos y geometrías versionadas
+     * dentro de una sola transacción. Sin mutar Field ni el maestro V67.
+     * Solo lectura y sometido a los mismos controles de administrador.
+     */
+    public function scientificSnapshot(Request $request,string $analysisUuid): array
+    {
+        [$analysisId,$sha]=$this->context($request,$analysisUuid);
+        return DB::transaction(function() use($analysisId,$analysisUuid,$sha) {
+            $audit=$this->audit($analysisId,$analysisUuid,$sha);
+            $geometries=[];
+            $heads=DB::table('sigmad_master_annotation_heads')
+                ->where('analysis_uuid',$analysisUuid)->get(['annotation_uuid','feature_json']);
+            foreach($heads as $head) {
+                $data=self::asArray((string)$head->feature_json);
+                $geometries[(string)$head->annotation_uuid]=$data['geometry']??null;
+            }
+            return ['base_sha256'=>$sha,'audit'=>$audit,'geometry_by_id'=>$geometries];
+        },1);
+    }
+
     public function index(Request $request,string $analysisUuid)
     {
         [$analysisId,$sha]=$this->context($request,$analysisUuid);

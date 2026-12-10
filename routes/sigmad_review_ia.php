@@ -7,6 +7,7 @@ use App\Http\Controllers\SigmadMasterWorkspaceController;
 use App\Http\Controllers\SigmadMasterEditorController;
 use App\Http\Controllers\SigmadMasterGeometryReviewController;
 use App\Http\Controllers\SigmadMasterFieldDatasetController;
+use App\Http\Controllers\SigmadMasterScientificDatasetController;
 
 // Módulo exclusivo para personal Administrador: comprueba rol en CADA operación.
 Route::middleware(['auth'])->prefix('campo/revision-ia')->group(function () {
@@ -61,5 +62,14 @@ Route::get('/master/{analysisUuid}/annotations',[SigmadMasterWorkspaceController
         ->name('campo.master.dataset.audit.csv');
     Route::get('/master/{analysisUuid}/field-dataset/candidates.geojson', [SigmadMasterFieldDatasetController::class, 'candidates'])
         ->name('campo.master.dataset.candidates');
+
+
+    // SIGMAD V0.13.1: métricas y manifest científico, SOLO CONSULTA.
+    Route::get('/master/{analysisUuid}/scientific-dataset/audit', [SigmadMasterScientificDatasetController::class, 'audit'])
+        ->name('campo.master.scientific.audit');
+    Route::get('/master/{analysisUuid}/scientific-dataset/matrix.csv', [SigmadMasterScientificDatasetController::class, 'csv'])
+        ->name('campo.master.scientific.csv');
+    Route::get('/master/{analysisUuid}/scientific-dataset/manifest.json', [SigmadMasterScientificDatasetController::class, 'manifest'])
+        ->name('campo.master.scientific.manifest');
 
 });

@@ -1,6 +1,6 @@
 @extends('layouts.uav')
 
-@section('title', 'SIGMAD · Laboratorio Maestro de Anotación V0.13.0')
+@section('title', 'SIGMAD · Laboratorio Maestro de Anotación V0.13.1')
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('sigmad-campo-assets/vendor/ol.css') }}">
@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-workspace-ux.css') }}?v=0128ux3">
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-safety.css') }}?v=0129">
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-sectors.css') }}?v=0130">
+<link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-scientific-dataset.css') }}?v=0131">
 @endpush
 
 @section('content')
@@ -23,7 +24,7 @@
   <header class="me-topbar">
     <div class="me-brand">
       <div class="me-mark">S<span>•</span></div>
-      <div><div class="me-kicker">SIGMAD / Inteligencia geoespacial</div><h1>Laboratorio maestro <small>V0.13.0</small></h1></div>
+      <div><div class="me-kicker">SIGMAD / Inteligencia geoespacial</div><h1>Laboratorio maestro <small>V0.13.1</small></h1></div>
     </div>
     <div class="me-topmeta">
       <div class="me-workspace-actions" aria-label="Opciones del espacio de trabajo">
@@ -218,6 +219,22 @@
           <small class="me-fd-note"><strong>No aprobado para entrenamiento.</strong> El archivo reúne candidatos para evaluación; falta control de incertidumbre, reconciliación de identidad independiente y partición espacial por parcela/sector sin fugas.</small>
           <p id="me-fd-message" class="me-fd-message" role="status">La elegibilidad se recalcula desde los datos actuales de Campo y las versiones del maestro.</p>
         </section>
+        <!-- SIGMAD V0.13.1: matriz biométrica exploratoria; NUNCA habilita entrenamiento. -->
+        <section id="me-sd-panel" class="me-sd-panel" aria-label="Matriz científica de máscaras y campo">
+          <div class="me-sd-head"><div><span class="me-kicker">SIGMAD / DATASET CIENTÍFICO</span><h3>Matriz biométrica V0.13.1</h3></div><span id="me-sd-status" class="me-sd-chip" data-kind="idle">Sin consulta</span></div>
+          <p class="me-sd-intro">Coteja la <strong>versión aprobada de una copa</strong> con el individuo de campo previamente vinculado. No deduce correspondencias y no autoriza ningún ejemplo para entrenamiento.</p>
+          <div class="me-sd-numbers">
+            <div><strong id="me-sd-versioned">—</strong><span>Versionadas</span></div>
+            <div><strong id="me-sd-docs">—</strong><span>Candidatas</span></div>
+            <div><strong id="me-sd-preselected">—</strong><span>Preselección</span></div>
+          </div>
+          <div id="me-sd-selected" class="me-sd-selected">Selecciona una copa para ver métricas y criterios de exclusión.</div>
+          <div id="me-sd-reasons" class="me-sd-reasons" hidden></div>
+          <p class="me-sd-caution"><strong>Interpretación:</strong> área y perímetro UAV aproximados mediante plano tangente WGS84; área de campo aproximada como elipse de radios N/S/E/O. La diferencia es exploratoria, no un error de segmentación ni un intervalo de confianza.</p>
+          <div class="me-sd-actions"><button id="me-sd-refresh" type="button">↻ Recalcular matriz</button><a id="me-sd-csv" href="#">↓ CSV científico</a><a id="me-sd-manifest" href="#">↓ Manifiesto JSON</a></div>
+          <p id="me-sd-message" class="me-sd-message" role="status">Solo se incluyen en la evaluación las anotaciones que tienen versiones guardadas. Los 547 contornos iniciales no se consideran aprobados por defecto.</p>
+          <small class="me-sd-warning">PRESELECCIÓN ≠ VERDAD DE CAMPO CERTIFICADA. Sin asignación train/val/test. Las parcelas se proponen como grupos independientes, pendientes de protocolo de partición espacial.</small>
+        </section>
         <div class="me-history-head"><h3>Historial de esta copa</h3><button id="me-refresh-history" type="button">Actualizar</button></div><div id="me-history" class="me-history"><p class="me-muted">Sin cambios maestros previos.</p></div>
         <div class="me-science-alert"><strong>Control científico</strong><p>Editar una máscara no equivale a aprobarla. Los estados split requieren reconciliación padre–hijo y las etiquetas de campo deben verificarse.</p></div>
       </div>
@@ -259,4 +276,5 @@
 <script src="{{ asset('sigmad-master-editor-assets/master-field-dataset.js') }}?v=0128a" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-safety.js') }}?v=0129" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-sectors.js') }}?v=0130" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-scientific-dataset.js') }}?v=0131" defer></script>
 @endsection
