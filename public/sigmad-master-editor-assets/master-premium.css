@@ -1,0 +1,88 @@
+/* SIGMAD V0.13.3 — Presentación premium, aditiva y reversible.
+   No oculta elementos esenciales salvo tras activar correctamente master-premium.js. */
+#me-app.me-premium{--p-ink:#132e36;--p-deep:#102b32;--p-mid:#1d4950;--p-teal:#128574;--p-line:#dfe9e6;--p-bg:#f4f8f7;--p-shadow:0 10px 34px rgba(17,49,45,.08);color:var(--p-ink);background:var(--p-bg);font-family:Inter,ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif}
+#me-app.me-premium :where(button,a,input,select,textarea):focus-visible{outline:3px solid #43bca9!important;outline-offset:2px}
+#me-app.me-premium :where(button,select,input,textarea){font-family:inherit}
+#me-app.me-premium .me-topbar{background:var(--p-deep);color:#f0faf7;border:0;padding:12px clamp(14px,1.6vw,28px);min-height:68px}
+#me-app.me-premium .me-brand h1{color:#fff;font-size:clamp(17px,1.35vw,21px);letter-spacing:-.03em;margin:3px 0 0}
+#me-app.me-premium .me-brand .me-kicker{color:#7bd7c0;font-size:10px}
+#me-app.me-premium .me-topmeta{gap:7px;flex-wrap:wrap}
+#me-app.me-premium .me-topmeta .me-btn{border-color:rgba(255,255,255,.16);color:#d4efea;background:rgba(255,255,255,.065);min-height:36px}
+#me-app.me-premium .me-topmeta .me-btn:hover{background:rgba(255,255,255,.14)}
+#me-app.me-premium .me-serial{color:#a0c0bd}
+#me-app.me-premium .me-overview{display:flex!important;align-items:stretch;gap:8px;padding:10px clamp(14px,1.25vw,24px);background:#f6f9f8}
+#me-app.me-premium .me-stat{background:#fff;border:1px solid var(--p-line);border-radius:11px;padding:9px 13px;min-width:0;flex:1;box-shadow:0 3px 13px rgba(25,56,51,.035)}
+#me-app.me-premium .me-stat>div{font-size:9px;letter-spacing:.055em;color:#66817e}
+#me-app.me-premium .me-stat strong{font-size:22px;line-height:1.2;font-variant-numeric:tabular-nums;color:#183b3e}
+#me-app.me-premium .me-stat small{font-size:9px;color:#7a918c}
+#me-app.me-premium .me-shell{gap:9px;padding:0 clamp(10px,1.3vw,22px) 12px;min-height:570px;height:calc(100dvh - 206px)}
+#me-app.me-premium .me-sidebar,#me-app.me-premium .me-inspector,#me-app.me-premium .me-center{border:1px solid #d7e5e0;border-radius:14px;box-shadow:var(--p-shadow)}
+#me-app.me-premium .me-center{background:#e4ebe8;min-width:0}
+#me-app.me-premium .me-sidebar .me-section-head,#me-app.me-premium .me-inspector-head{padding:16px 15px 11px}
+#me-app.me-premium .me-section-head h2{font-size:16px;color:var(--p-ink)}
+#me-app.me-premium .me-search-wrap{background:#f8fbfa;border:1px solid #dce8e3;border-radius:10px}
+#me-app.me-premium .me-crown{border-radius:10px;transition:background .14s,border-color .14s;padding:10px 9px}
+#me-app.me-premium .me-crown.is-selected{background:#e2f4ef;border-color:#7bcbb7;box-shadow:inset 3px 0 #11927f}
+#me-app.me-premium .me-map-toolbar{background:#fff;border-bottom:1px solid #ddeae5;min-height:60px;gap:8px;overflow:visible;z-index:18;position:relative}
+#me-app.me-premium .me-toolbar-left{flex-wrap:wrap;min-width:0}
+#me-app.me-premium .me-toolgroup{background:#f1f6f4;border-radius:10px;padding:4px}
+#me-app.me-premium .me-tool{min-height:35px;border-radius:9px;font-weight:740;transition:background .12s;white-space:nowrap}
+#me-app.me-premium .me-tool.is-active{background:#133e44;color:#fafffc;box-shadow:0 2px 9px rgba(17,54,52,.12)}
+#me-app.me-premium .me-map-wrap{background:#abbdb3}
+#me-app.me-premium .me-map-tip{pointer-events:none!important;max-width:min(360px,75%);box-shadow:0 10px 26px #12272424;z-index:10}
+#me-app.me-premium .me-map-alert{pointer-events:none!important;z-index:14;max-width:min(500px,85%)}
+#me-app.me-premium .me-map-corner,#me-app.me-premium .me-map-legend{pointer-events:none}
+#me-app.me-premium .me-map-corner span{border-radius:9px}
+#me-app.me-premium .me-map-bottom{gap:12px;min-height:44px}
+#me-app.me-premium .me-selected-identity{padding:13px 15px 10px}
+#me-app.me-premium .me-selected-identity h3{font-size:20px}
+#me-app.me-premium .me-metrics{margin:4px 13px 11px;border-radius:11px;background:#eef6f3}
+#me-app.me-premium .me-metrics>div{padding:11px}
+#me-app.me-premium .me-form{padding:6px 14px 22px}
+#me-app.me-premium .me-field label{color:#355d62}
+#me-app.me-premium :where(.me-field input,.me-field select,.me-field textarea){border:1px solid #cfdfda;border-radius:9px;background:#fff}
+#me-app.me-premium .me-form-actions{position:sticky;bottom:4px;z-index:4;background:linear-gradient(0deg,#fff 85%,#ffffffdc);padding:9px 2px 6px;box-shadow:0 -5px 12px rgba(255,255,255,.85)}
+#me-app.me-premium .me-btn-primary,#me-app.me-premium #me-save{background:var(--p-teal);border-color:var(--p-teal);color:#fff}
+#me-app.me-premium .me-btn-primary:hover,#me-app.me-premium #me-save:hover:enabled{background:#0e6d60}
+#me-app.me-premium .me-footer{background:#eef5f2;color:#6c827d;font-size:10px}
+/* Menú de opciones: dentro del elemento fullscreen, accesible sin ventanas modales */
+#me-app.me-premium .mp-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+#me-app.me-premium .mp-save{min-width:128px;display:inline-flex;align-items:center;justify-content:center;gap:6px;background:#0c8978!important;border-color:#0c8978!important;color:#fff!important;font-weight:820}
+#me-app.me-premium .mp-save[disabled]{background:#e6eeeb!important;border-color:#e6eeeb!important;color:#74908a!important;opacity:1!important}
+#me-app.me-premium .mp-save[data-uncertain="1"]{background:#ad6b1b!important;border-color:#ad6b1b!important}
+#me-app.me-premium .mp-options{position:relative}
+#me-app.me-premium .mp-menu{position:absolute;right:0;top:calc(100% + 9px);width:min(300px,80vw);z-index:95;background:#fff;box-shadow:0 18px 46px rgba(10,34,36,.25);border:1px solid #cbded9;border-radius:13px;padding:12px;display:flex;flex-direction:column;gap:5px;color:#17383e}
+#me-app.me-premium .mp-menu[hidden]{display:none!important}
+#me-app.me-premium .mp-menu-title{font-size:10px;color:#718985;font-weight:850;letter-spacing:.09em;text-transform:uppercase;padding:6px 5px}
+#me-app.me-premium .mp-menu button{width:100%;text-align:left;border:0;border-radius:8px;background:#f6faf8;color:#214a4b;padding:10px;font-size:12px;min-height:34px}
+#me-app.me-premium .mp-menu button:hover{background:#e7f5ef}
+#me-app.me-premium .mp-menu button[aria-pressed="true"]{background:#d6eee6}
+#me-app.me-premium .mp-quiet-status{font-size:10px;color:#617a75;font-weight:650;padding:0 8px;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#me-app.me-premium .mp-quiet-status[data-phase="dirty"]{color:#a2651c}
+#me-app.me-premium .mp-quiet-status[data-phase="uncertain"]{color:#b64242}
+#me-app.me-premium .mp-zoom{position:absolute;top:68px;right:13px;z-index:16;display:flex;flex-direction:column;gap:5px;box-shadow:0 9px 25px #0002;border-radius:11px;overflow:hidden}
+#me-app.me-premium .mp-zoom button{width:42px;height:40px;border:1px solid #d6e3df;background:#fff;color:#163c44;font-size:21px;cursor:pointer;font-weight:600}
+#me-app.me-premium .mp-zoom button:hover{background:#edf9f5}
+#me-app.me-premium .mp-workhint{position:absolute;bottom:55px;right:14px;z-index:9;pointer-events:none;border-radius:9px;padding:7px 10px;color:#eef7f3;background:#14363acc;font-size:10px;font-weight:650;max-width:270px}
+#me-app.me-premium .mp-tabs{display:flex;gap:4px;padding:5px;margin:0 13px 9px;border-radius:11px;background:#edf5f1;border:1px solid #dcebe5;position:sticky;top:0;z-index:9}
+#me-app.me-premium .mp-tabs button{flex:1;padding:10px 4px;background:transparent;border:0;border-radius:8px;font-weight:760;font-size:11px;color:#58736e;min-width:0;cursor:pointer}
+#me-app.me-premium .mp-tabs button[aria-selected="true"]{color:#115a51;background:#fff;box-shadow:0 2px 8px #13352a11}
+#me-app.me-premium .mp-tab-hidden{display:none!important}
+#me-app.me-premium .mp-legacy-hidden{display:none!important}
+#me-app.me-premium .mp-live-region{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden;white-space:nowrap}
+#me-app.me-premium .me-inspector{scrollbar-gutter:stable;overscroll-behavior:contain}
+#me-app.me-premium.mp-pan-mode #me-map{cursor:grab!important}
+#me-app.me-premium.mp-panning #me-map{cursor:grabbing!important}
+#me-app.me-premium .mp-safe-toast{position:absolute;left:50%;bottom:72px;transform:translateX(-50%);z-index:110;max-width:min(430px,85%);padding:10px 14px;border-radius:10px;border:1px solid #c8e7dc;color:#fff;background:#193f3e;box-shadow:0 10px 25px #0004;font-size:12px;pointer-events:none}
+#me-app.me-premium .mp-safe-toast[hidden]{display:none!important}
+@media(max-width:1300px){#me-app.me-premium .me-overview{gap:5px}#me-app.me-premium .me-stat{padding:8px}#me-app.me-premium .mp-quiet-status{display:none}}
+@media(max-width:1050px){#me-app.me-premium .me-shell{height:auto;min-height:620px}#me-app.me-premium .me-overview{flex-wrap:wrap}#me-app.me-premium .me-stat{flex:1 1 150px}}
+@media(max-width:720px){#me-app.me-premium .me-overview{padding:8px}#me-app.me-premium .me-stat{flex-basis:135px}#me-app.me-premium .me-stat:last-child{display:none}#me-app.me-premium .me-map-toolbar{padding:7px}#me-app.me-premium .me-toolgroup{flex-wrap:wrap}#me-app.me-premium .mp-actions{width:100%;justify-content:flex-end}#me-app.me-premium .mp-options .me-tool{min-width:90px}#me-app.me-premium .mp-zoom{top:92px}#me-app.me-premium .me-map-tip{top:10px;left:10px;right:auto;max-width:calc(100% - 78px)}}
+@media(prefers-reduced-motion:reduce){#me-app.me-premium *{transition:none!important;animation:none!important}}
+/* Modo diagnóstico: restaurar herramientas antiguas en cualquier resolución. */
+#me-app.me-premium.mp-original-tools .mp-legacy-hidden{display:inline-flex!important}
+#me-app.me-premium.mp-original-tools .me-toolbar-right{flex-wrap:wrap}
+/* Los menús internos nunca deben quedar cortados por el contenedor del mapa. */
+#me-app.me-premium .me-center{overflow:visible!important}
+#me-app.me-premium .me-map-wrap:has(#me-sector-panel:not([hidden])) .mp-zoom{right:auto;left:12px;top:70px}
+#me-app.me-premium .me-map-wrap:has(#me-qa-panel:not([hidden])) .mp-zoom{right:auto;left:12px;top:70px}

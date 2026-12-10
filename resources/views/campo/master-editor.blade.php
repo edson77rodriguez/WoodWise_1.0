@@ -1,6 +1,6 @@
 @extends('layouts.uav')
 
-@section('title', 'SIGMAD · Laboratorio Maestro de Anotación V0.13.1')
+@section('title', 'SIGMAD · Laboratorio Maestro de Anotación V0.13.3')
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('sigmad-campo-assets/vendor/ol.css') }}">
@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-safety.css') }}?v=0129">
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-sectors.css') }}?v=0130">
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-scientific-dataset.css') }}?v=0131">
+<link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-premium.css') }}?v=0133manual1">
 @endpush
 
 @section('content')
@@ -24,7 +25,7 @@
   <header class="me-topbar">
     <div class="me-brand">
       <div class="me-mark">S<span>•</span></div>
-      <div><div class="me-kicker">SIGMAD / Inteligencia geoespacial</div><h1>Laboratorio maestro <small>V0.13.1</small></h1></div>
+      <div><div class="me-kicker">SIGMAD / Inteligencia geoespacial</div><h1>Laboratorio maestro <small>V0.13.3</small></h1></div>
     </div>
     <div class="me-topmeta">
       <div class="me-workspace-actions" aria-label="Opciones del espacio de trabajo">
@@ -277,4 +278,5 @@
 <script src="{{ asset('sigmad-master-editor-assets/master-safety.js') }}?v=0129" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-sectors.js') }}?v=0130" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-scientific-dataset.js') }}?v=0131" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-premium.js') }}?v=0133manual1" defer></script>
 @endsection
