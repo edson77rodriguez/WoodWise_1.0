@@ -1,6 +1,6 @@
 @extends('layouts.uav')
 
-@section('title', 'SIGMAD · Laboratorio Maestro de Anotación V0.13.4')
+@section('title', 'SIGMAD · Laboratorio Maestro de Anotación V0.13.6')
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('sigmad-campo-assets/vendor/ol.css') }}">
@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-scientific-dataset.css') }}?v=0131">
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-premium.css') }}?v=0133manual1">
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-export.css') }}?v=0135">
+<link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-dataset-quality.css') }}?v=0136">
 @endpush
 
 @section('content')
@@ -26,7 +27,7 @@
   <header class="me-topbar">
     <div class="me-brand">
       <div class="me-mark">S<span>•</span></div>
-      <div><div class="me-kicker">SIGMAD / Inteligencia geoespacial</div><h1>Laboratorio maestro <small>V0.13.4</small></h1></div>
+      <div><div class="me-kicker">SIGMAD / Inteligencia geoespacial</div><h1>Laboratorio maestro <small>V0.13.6</small></h1></div>
     </div>
     <div class="me-topmeta">
       <div class="me-workspace-actions" aria-label="Opciones del espacio de trabajo">
@@ -63,6 +64,35 @@
           <button id="me-export-reviewed" type="button">Descargar copas corregidas · GeoJSON</button>
           <small>Incluye corregidas, nuevas y aceptadas. No exige dictamen geométrico. No autoriza entrenamiento. El exportador de dictámenes vigentes sigue separado en Campo y QA.</small>
           <p id="me-export-status" role="status" aria-live="polite">Sin exportación.</p>
+        </div>
+      </details>
+      <!-- V0.13.6: asistente operativo de segmentación, sin sustituir QA científico -->
+      <details id="me-dq-panel" class="me-dq-panel">
+        <summary>Revisión rápida <span>Dataset · V0.13.6</span></summary>
+        <div class="me-dq-body">
+          <p id="me-dq-summary" class="me-dq-summary" aria-live="polite">Cargando inventario…</p>
+          <label for="me-dq-mode">Cola de inspección</label>
+          <select id="me-dq-mode"><option value="pending">Pendientes</option><option value="candidate">Corregidas, nuevas y aceptadas</option><option value="split">Fusiones y alertas de división</option><option value="overlap">Posibles solapamientos BBOX</option><option value="unknown">Visibilidad sin clasificar</option><option value="difficult">Difíciles y muy difíciles</option><option value="all">Todas las activas</option></select>
+          <div class="me-dq-actions"><button id="me-dq-prev" type="button" disabled>← Anterior</button><button id="me-dq-next" type="button" disabled>Siguiente →</button></div>
+          <small>Respeta los filtros del explorador y de sectores existentes. No descarta borradores del editor.</small>
+          <button id="me-dq-legacy" type="button" disabled>Consultar linaje histórico V67</button><small id="me-dq-legacy-state">Linaje histórico no consultado.</small>
+          <p id="me-dq-selected" class="me-dq-selected">Sin selección.</p>
+          <details class="me-dq-sub"><summary>Documentar inspección sin redibujar</summary>
+            <label for="me-dq-note">Observación visual (mín. 20 caracteres)</label>
+            <textarea id="me-dq-note" rows="3" maxlength="850" placeholder="Contorno observado, sombras, separación de copas y limitaciones…"></textarea>
+            <button id="me-dq-note-save" type="button" disabled>Guardar nota de inspección</button>
+            <button id="me-dq-dictamen" type="button" disabled>Ir a dictamen existente</button>
+            <small>Conserva el contorno y el estado. Añade una nota versionada; no acepta ni aprueba automáticamente. La nota antes de enviarla solo se conserva durante esta sesión.</small>
+          </details>
+          <details class="me-dq-sub"><summary>Diagnóstico por celda UTM</summary>
+            <label for="me-dq-size">Tamaño de celda (m)</label><select id="me-dq-size"><option value="25">25</option><option value="50" selected>50</option><option value="100">100</option></select>
+            <label for="me-dq-sector">Celda (coordenadas UTM inferiores)</label><select id="me-dq-sector"><option value="">Todos los sectores</option></select>
+            <p id="me-dq-detail">Sin diagnóstico.</p>
+            <div class="me-dq-actions"><button id="me-dq-fit" type="button" disabled>Enfocar celda</button><button id="me-dq-csv" type="button" disabled>CSV diagnóstico</button></div>
+            <small>Cuadrícula operativa propia, anclada a múltiplos UTM. Cuenta por centro de envolvente. BBOX ≥25% de la menor envolvente no equivale a IoU. No detecta árboles omitidos ni certifica cobertura.</small>
+          </details>
+          <button id="me-dq-refresh" type="button">Actualizar diagnóstico local</button>
+          <p id="me-dq-message" role="status" aria-live="polite">No modifica las geometrías.</p>
         </div>
       </details>
       <label class="me-search-wrap"><span aria-hidden="true">⌕</span><input id="me-search" type="search" placeholder="OBJ_075, MAN-0041, Eq10055..." autocomplete="off" aria-label="Buscar anotación"></label>
@@ -294,4 +324,5 @@
 <script src="{{ asset('sigmad-master-editor-assets/master-scientific-dataset.js') }}?v=0131" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-premium.js') }}?v=0133manual1" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-export.js') }}?v=0135" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-dataset-quality.js') }}?v=0136" defer></script>
 @endsection

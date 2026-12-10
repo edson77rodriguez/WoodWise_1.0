@@ -1,0 +1,21 @@
+/* SIGMAD V0.13.6 — panel plegable, sin modificar el mapa ni la cuadrícula principal */
+.me-dq-panel{flex:0 0 auto;border:1px solid #b9cfc9;border-radius:10px;margin:6px 0;color:inherit;min-width:0}
+.me-dq-panel>summary{padding:10px;cursor:pointer;font-size:13px;font-weight:650;display:list-item}
+.me-dq-panel>summary span{float:right;font-size:10px;font-weight:400;opacity:.75}
+.me-dq-body{display:grid;gap:6px;padding:0 10px 10px;font-size:12px;max-height:min(52vh,480px);overflow:auto;overscroll-behavior:contain}
+.me-dq-body p,.me-dq-body small{margin:0;line-height:1.45;overflow-wrap:anywhere}
+.me-dq-body small{font-size:11px;opacity:.82}
+.me-dq-body label{font-size:11px;font-weight:600;margin-top:3px}
+.me-dq-body select,.me-dq-body textarea,.me-dq-body button{min-width:0;width:100%;box-sizing:border-box;border:1px solid #b9cfc9;border-radius:7px;padding:7px;font:inherit;color:inherit;background:transparent}
+.me-dq-body textarea{resize:vertical;min-height:60px}
+.me-dq-body button{cursor:pointer;text-align:center}
+.me-dq-body button:disabled{opacity:.45;cursor:not-allowed}
+.me-dq-body #me-dq-next{background:#176b59;color:#fff;border-color:#176b59}
+.me-dq-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.me-dq-sub{border-top:1px solid #b9cfc9;padding:6px 0}
+.me-dq-sub summary{cursor:pointer;font-weight:650;margin-bottom:6px}
+.me-dq-sub[open]>:not(summary){margin-top:5px}
+.me-dq-sub label{display:block}
+.me-dq-summary,.me-dq-selected{padding:7px;border-radius:6px;border:1px solid #b9cfc9}
+.me-dq-body :focus-visible,.me-dq-panel summary:focus-visible{outline:2px solid #47aa92;outline-offset:2px}
+#me-dq-message[data-error=yes]{color:#b44a4a}
