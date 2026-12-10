@@ -1,6 +1,6 @@
 @extends('layouts.uav')
 
-@section('title', 'SIGMAD · Laboratorio Maestro de Anotación V0.12.8.3')
+@section('title', 'SIGMAD · Laboratorio Maestro de Anotación V0.12.9')
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('sigmad-campo-assets/vendor/ol.css') }}">
@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-field-dataset.css') }}?v=0128a">
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-delete.css') }}?v=0128fix1">
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-workspace-ux.css') }}?v=0128ux3">
+<link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-safety.css') }}?v=0129">
 @endpush
 
 @section('content')
@@ -21,7 +22,7 @@
   <header class="me-topbar">
     <div class="me-brand">
       <div class="me-mark">S<span>•</span></div>
-      <div><div class="me-kicker">SIGMAD / Inteligencia geoespacial</div><h1>Laboratorio maestro <small>V0.12.8.3</small></h1></div>
+      <div><div class="me-kicker">SIGMAD / Inteligencia geoespacial</div><h1>Laboratorio maestro <small>V0.12.9</small></h1></div>
     </div>
     <div class="me-topmeta">
       <div class="me-workspace-actions" aria-label="Opciones del espacio de trabajo">
@@ -77,6 +78,7 @@
         <div class="me-map-corner me-map-corner-top"><span class="me-layer-indicator"><span></span> ORTOMOSAICO HD</span><span id="me-crs">UTM: cargando</span><span id="me-zoom-badge" class="me-zoom-badge" hidden>ZOOM DIGITAL</span></div>
         <div class="me-map-corner me-map-corner-bottom"><span id="me-map-coords">Coordenadas UTM: —</span><span id="me-map-scale">Escala: —</span></div>
         <div class="me-map-tip" id="me-map-tip">Preparando ortomosaico y anotaciones...</div>
+        <button id="me-safe-pill" class="me-safe-pill" type="button" aria-live="polite" title="Abrir protección del trabajo">● Inicializando protección</button>
         <div class="me-map-legend"><div><i class="me-dot me-dot-gray"></i> Pendiente</div><div><i class="me-dot me-dot-teal"></i> Editada</div><div><i class="me-dot me-dot-purple"></i> Nueva</div><div><i class="me-dot me-dot-amber"></i> Fusión</div><div><i class="me-dot me-dot-red"></i> Rechazada</div></div>
         <!-- SIGMAD_BRUSH_V0124 · herramientas locales, no guarda automáticamente -->
         <section id="me-brush-dock" class="me-brush-dock" aria-label="Pincel para corrección geométrica" hidden>
@@ -107,6 +109,16 @@
           </div>
           <div class="me-split-actions"><button id="me-split-redraw" type="button">↶ Nuevo corte</button><button id="me-split-confirm" type="button" disabled>Confirmar división</button></div>
           <p id="me-split-message" class="me-split-message" role="status">Selecciona un contorno para comenzar.</p>
+        </section>
+        <section id="me-safe-box" class="me-safe-box" role="region" aria-label="Protección del trabajo" hidden>
+          <div class="me-safe-title"><strong id="me-safe-box-title">Borrador recuperable</strong><button id="me-safe-hide" type="button" aria-label="Minimizar aviso">×</button></div>
+          <p id="me-safe-box-message">Hay un borrador almacenado en este navegador.</p>
+          <div class="me-safe-actions">
+            <button type="button" id="me-safe-recover">Restaurar borrador</button>
+            <button type="button" id="me-safe-verify" hidden>Comprobar servidor</button>
+            <button type="button" id="me-safe-export">Descargar copia</button>
+            <button type="button" id="me-safe-forget">Eliminar respaldo</button>
+          </div>
         </section>
         <div id="me-map-alert" class="me-map-alert" hidden></div>
         <!-- SIGMAD QA V0.12.8: panel no destructivo y sin autorización de entrenamiento -->
@@ -222,11 +234,13 @@
 <script src="{{ asset('sigmad-master-editor-assets/master-split-core.js') }}?v=0125a" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-quality-core.js') }}?v=0126qa1" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-workspace-ux.js') }}?v=0128ux3" defer></script>
-<script src="{{ asset('sigmad-master-editor-assets/master-editor.js') }}?v=0128ux3" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-safety-core.js') }}?v=0129" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-editor.js') }}?v=0129" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-editor-studio.js') }}?v=0123" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-brush.js') }}?v=0128ux3" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-split.js') }}?v=0128ux3" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-quality.js') }}?v=0128ux3" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-geometry-review.js') }}?v=0128ux3" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-field-dataset.js') }}?v=0128a" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-safety.js') }}?v=0129" defer></script>
 @endsection

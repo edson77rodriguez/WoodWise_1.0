@@ -1,0 +1,32 @@
+/* SIGMAD V0.12.9 · Estados y recuperación visibles también en pantalla completa. */
+.me-app .me-safe-pill {
+  position:absolute;z-index:39;top:44px;left:12px;
+  background:rgba(15,44,53,.95);color:#e8f7f2;
+  border:1px solid rgba(175,219,209,.4);border-radius:13px;
+  padding:7px 12px;font:600 12px/1.35 system-ui,sans-serif;
+  box-shadow:0 4px 17px #10262a44;cursor:pointer;max-width:330px;text-align:left;
+}
+.me-app .me-safe-pill[data-status="draft"]{border-color:#e3c26c;color:#ffe6a5;}
+.me-app .me-safe-pill[data-status="saving"],
+.me-app .me-safe-pill[data-status="verifying"]{border-color:#8ac4ee;color:#d3eaff;}
+.me-app .me-safe-pill[data-status="confirmed"]{border-color:#54bfa4;color:#bdf6dc;}
+.me-app .me-safe-pill[data-status="error"],
+.me-app .me-safe-pill[data-status="uncertain"],
+.me-app .me-safe-pill[data-status="conflict"]{border-color:#ef9b90;color:#ffcfcb;}
+.me-app .me-safe-box {
+  position:absolute;right:14px;bottom:84px;z-index:76;
+  width:min(415px,calc(100% - 28px));background:#fff;color:#1d343d;
+  border-radius:16px;box-shadow:0 14px 56px #0d2b3399;border:1px solid #d7e7e7;
+  padding:15px;font:400 13px/1.5 system-ui,sans-serif;
+}
+.me-app .me-safe-box[hidden]{display:none!important;}
+.me-app .me-safe-title{display:flex;align-items:center;justify-content:space-between;gap:10px;}
+.me-app .me-safe-title strong{font-size:14px;}
+.me-app .me-safe-title button{background:transparent;border:0;padding:4px 9px;color:#31515c;cursor:pointer;font-size:18px;}
+.me-app .me-safe-box p{margin:8px 0 13px;color:#385b64;max-height:112px;overflow:auto;overflow-wrap:anywhere;}
+.me-app .me-safe-actions{display:flex;gap:7px;flex-wrap:wrap;}
+.me-app .me-safe-actions button{cursor:pointer;background:#eff7f6;color:#1b5155;border:1px solid #b8d4d3;border-radius:9px;padding:8px 10px;font-weight:700;font-size:12px;}
+.me-app .me-safe-actions button:first-child{background:#147b71;color:#fff;border-color:#147b71;}
+.me-app .me-safe-actions button[hidden]{display:none!important;}
+.me-app .me-safe-actions button:last-child{color:#a03d42;background:#fff6f5;border-color:#e8c5c3;}
+@media(max-width:650px){.me-app .me-safe-pill{top:62px;max-width:225px;font-size:11px}.me-app .me-safe-box{bottom:65px;}}

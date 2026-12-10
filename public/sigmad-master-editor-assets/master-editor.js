@@ -17,7 +17,7 @@
     mode:'inspect', filterStatus:'all', filterSpecies:'all', query:'', labels:false, masks:true, showRejected:false,
     maskOpacity:.75, crs:'', extent:[], resolutions:[], viewResolutions:[], format:null, modify:null, draw:null,
     modifyCollection:null, busy:false, versionedCount:0, invalid:0, outside:0, geometryEditMethod:null,
-    formBaseline:null };
+    formBaseline:null, saveUncertain:false };
 
   const msg = (message, type='info') => {
     $('me-map-tip').textContent = message;
@@ -37,7 +37,9 @@
         const detail=Array.isArray(messages)?messages[0]:String(messages||'');
         return field+': '+detail;
       }).filter(Boolean);
-      throw new Error(errors.join(' | ') || (body && body.message) || ('HTTP '+response.status));
+      const err=new Error(errors.join(' | ') || (body && body.message) || ('HTTP '+response.status));
+      err.httpStatus=response.status;
+      throw err;
     }
     return body;
   }
@@ -74,10 +76,39 @@
     window.dispatchEvent(new CustomEvent('sigmad:master:feature-replaced', {detail:{annotation_uuid:id}}));
     return fresh;
   }
-  function setDirty(value){state.dirty=!!value;$('me-dirty-dot').hidden=!value;$('me-save').disabled=!value||state.busy;$('me-discard').disabled=!value||state.busy;}
+  function signalSafety(kind, detail={}){
+    window.dispatchEvent(new CustomEvent('sigmad:master:safety', {
+      detail:{kind, annotation_uuid:state.selected?String(state.selected.get('annotation_uuid')||''):null, ...detail}
+    }));
+  }
+  function setDirty(value){
+    state.dirty=!!value;
+    $('me-dirty-dot').hidden=!value;
+    $('me-save').disabled=!value||state.busy;
+    $('me-discard').disabled=!value||state.busy;
+    signalSafety(value?'dirty':'clean');
+  }
+  function lockSaving(on){
+    state.busy=!!on;
+    // Mientras viaja una petición se inmovilizan atributos y vértices; no se
+    // puede mezclar un nuevo trazo con el snapshot que se está confirmando.
+    const fields=['me-form-status','me-form-species','me-form-visibility',
+      'me-form-confidence','me-form-tree','me-form-note','me-form-reason'];
+    if(on){
+      state._lockFields=fields.map(id=>[id,$(id).disabled]);
+      for(const id of fields)$(id).disabled=true;
+      state.modify?.setActive(false);
+    }else{
+      for(const [id,wasDisabled] of state._lockFields||[])$(id).disabled=wasDisabled;
+      state._lockFields=[];
+      state.modify?.setActive(!state.saveUncertain && state.mode==='vertices');
+    }
+    setDirty(state.dirty);
+  }
   function clearSnapshot(){state.snapshot=null;state.originalProps=null;state.modified=false;state.geometryEditMethod=null;state.formBaseline=null;setDirty(false);$('me-form-reason').value='';}
   function snapshotOf(feature){return {geometry:feature.getGeometry().clone(),props:{...feature.getProperties()}};}
   function discardQuiet() {
+    if(state.saveUncertain){notify('No descartes una edición cuyo guardado aún está por comprobar.');return;}
     if(!state.selected||!state.dirty)return;
     if(state.selectedIsNew){state.draftSource.removeFeature(state.selected);state.selected=null;state.selectedIsNew=false;}
     else if(state.snapshot){state.selected.setGeometry(state.snapshot.geometry.clone());}
@@ -87,6 +118,7 @@
     updateMetrics();updateSelection();renderList();
   }
   function allowLeave(){
+    if(state.saveUncertain){notify('Hay una operación sin verificar. Comprueba el servidor antes de cambiar de copa.');return false;}
     if(!state.dirty)return true;
     notify('Hay cambios sin guardar. Guarda esta copa o utiliza «Descartar» antes de cambiar de selección. No se ha perdido tu borrador.','warning');
     return false;
@@ -219,6 +251,10 @@
   }
   function applyFilters(){state.query=$('me-search').value.trim().toLowerCase();state.filterStatus=$('me-status-filter').value;state.filterSpecies=$('me-species-filter').value;renderList();state.vector.changed();}
   function switchMode(mode){
+    if(state.busy||state.saveUncertain){
+      if(state.saveUncertain)notify('Guarda una copia local y comprueba el estado remoto antes de continuar editando.');
+      return;
+    }
     if(!['inspect','vertices','new'].includes(mode))return;
     if(mode==='new'&&!allowLeave())return;
     if(state.draw){state.map.removeInteraction(state.draw);state.draw=null;}
@@ -264,15 +300,22 @@
     }catch(e){area.textContent='No fue posible recuperar el historial: '+e.message;}
   }
   async function restoreVersion(target){
-    const f=state.selected;if(!f||state.selectedIsNew||state.busy)return;
+    const f=state.selected;if(!f||state.selectedIsNew||state.busy||state.saveUncertain)return;
     if(state.dirty){notify('Descarta o guarda los cambios actuales antes de restaurar.');return;}
     const reason=$('me-form-reason').value.trim();if(reason.length<8){notify('Escribe un motivo de restauración de al menos ocho caracteres.');$('me-form-reason').focus();return;}
     if(!await ask('Se creará una NUEVA versión que restaura la versión '+target+'. El historial anterior no se eliminará. ¿Continuar?',{title:'Restaurar versión',confirmText:'Crear revisión de restauración'}))return;
     if(state.selected!==f||state.dirty)return;
-    state.busy=true;try{
+    state.busy=true;let restoreReply=null;try{
       const response=await api(cfg.restoreUrl,{method:'POST',body:JSON.stringify({annotation_uuid:idOf(f),target_revision:target,expected_revision:+f.get('master_revision')||0,base_sha256:cfg.baseSha,reason})});
-      const saved=rebuildFeatureFromServer(response.feature);state.selected=null;selectFeature(saved,true);updateStats();renderList();msg('Restauración registrada como versión '+response.revision_no+'.');
-    }catch(e){msg('No se pudo restaurar: '+e.message,'error');notify(e.message);}finally{state.busy=false;}
+      restoreReply=response;
+      const server=await readPersistedState(idOf(f));
+      if(!verifyServerReceipt(server,response,idOf(f)))throw new Error('Restauración no confirmada por la lectura del servidor.');
+      const saved=rebuildFeatureFromServer(response.feature);state.selected=null;selectFeature(saved,true);updateStats();renderList();msg('Restauración verificada en servidor como versión '+response.revision_no+'.');
+      signalSafety('server-operation',{operation:'restore',annotation_uuid:idOf(saved),revision_no:response.revision_no});
+    }catch(e){
+      if(restoreReply){state.saveUncertain=true;pendingReceipt={response:restoreReply,annotationUuid:idOf(f),feature:f,isNew:false};signalSafety('uncertain',{message:e.message});}
+      msg('Restauración no verificada: '+e.message,'error');notify(e.message);
+    }finally{state.busy=false;}
   }
   // V0.12.8.1: retiro lógico. No se envía geometría, no se pierden etiquetas de campo
   // ni se hace un DELETE SQL. Se persiste como nueva revisión de la misma copa.
@@ -285,7 +328,7 @@
       }
       return;
     }
-    if(state.busy)return;
+    if(state.busy||state.saveUncertain)return;
     if(state.dirty){
       notify('Hay modificaciones sin guardar. Guárdalas o descártalas antes de eliminar la copa para evitar perder trabajo.');
       return;
@@ -307,7 +350,7 @@
   }
   async function confirmDelete(){
     const f=state.selected;
-    if(!f||state.selectedIsNew||state.busy||state.dirty)return;
+    if(!f||state.selectedIsNew||state.busy||state.dirty||state.saveUncertain)return;
     const reason=$('me-delete-reason').value.trim();
     if(reason.length<8){
       $('me-delete-feedback').textContent='Escribe un motivo real de al menos ocho caracteres.';
@@ -316,6 +359,7 @@
     const id=idOf(f);
     const revision=+f.get('master_revision')||0;
     state.busy=true;
+    let rejectReply=null;
     $('me-delete-confirm').disabled=true;
     $('me-delete-cancel').disabled=true;
     $('me-delete-feedback').textContent='Registrando rechazo en el servidor…';
@@ -323,11 +367,14 @@
       const reply=await api(cfg.rejectUrl,{method:'POST',body:JSON.stringify({
         annotation_uuid:id,expected_revision:revision,base_sha256:cfg.baseSha,reason
       })});
+      rejectReply=reply;
       // Una respuesta 200 con feature persistida es obligatoria: nunca ocultar
       // si el servidor falla o la versión no coincide.
       if(!reply||!reply.feature||statusOf(featureFromRaw(reply.feature))!=='rejected'){
         throw Error('El servidor no confirmó el estado rechazado de esta copa.');
       }
+      const server=await readPersistedState(id);
+      if(!verifyServerReceipt(server,reply,id))throw Error('El servidor todavía no confirmó la revisión y huella del rechazo.');
       const saved=rebuildFeatureFromServer(reply.feature);
       state.selected=null;state.selectedIsNew=false;clearSnapshot();
       if(state.showRejected||state.filterStatus==='rejected')selectFeature(saved,false);
@@ -338,11 +385,18 @@
         ' eliminada de la vista activa y registrada como versión '+reply.revision_no+
         '. Puedes recuperarla desde el filtro Rechazadas y su historial.');
       notify('Rechazo guardado en el servidor (versión '+reply.revision_no+').','success');
+      signalSafety('server-operation',{operation:'reject',annotation_uuid:id,revision_no:reply.revision_no});
     }catch(error){
-      const text='No se pudo eliminar: '+error.message;
+      const uncertain=!!rejectReply||!error.httpStatus||error.httpStatus>=500;
+      if(uncertain){
+        state.saveUncertain=true;state.modify?.setActive(false);
+        if(rejectReply)pendingReceipt={response:rejectReply,annotationUuid:id,feature:f,isNew:false,operation:'reject'};
+        signalSafety('uncertain',{message:error.message});
+      }
+      const text=(uncertain?'Rechazo aún NO VERIFICADO: ':'No se pudo eliminar: ')+error.message;
       $('me-delete-feedback').textContent=text;
       msg(text,'error');
-      notify('La copa NO se eliminó. '+error.message+'\nLos datos siguen intactos.');
+      notify((uncertain?'La confirmación remota es incierta; NO envíes de nuevo hasta comprobar el servidor. ':'La copa NO se eliminó. ')+error.message);
     }finally{
       state.busy=false;
       $('me-delete-cancel').disabled=false;
@@ -350,42 +404,131 @@
     }
   }
 
+  async function readPersistedState(id){
+    const url=new URL(cfg.persistedStateUrl,window.location.origin);
+    url.searchParams.set('annotation_uuid',id);
+    return api(url.href);
+  }
+  function verifyServerReceipt(server,receipt,id){
+    return !!(server && server.exists && server.annotation_uuid===id
+      && server.base_sha256===cfg.baseSha
+      && +server.revision_no===+receipt.revision_no
+      && typeof receipt.feature_sha256==='string'
+      && server.feature_sha256===receipt.feature_sha256);
+  }
+  function applyConfirmedSave(receipt,original,isNew){
+    if(isNew)state.draftSource.removeFeature(original);
+    const saved=rebuildFeatureFromServer(receipt.feature);
+    state.selected=null;state.selectedIsNew=false;clearSnapshot();
+    if(statusOf(saved)==='rejected'&&!state.showRejected&&state.filterStatus!=='rejected'){
+      selectFeature(null,false);
+    }else selectFeature(saved,false);
+    updateStats();renderList();state.vector.changed();
+    signalSafety('saved',{annotation_uuid:idOf(saved),revision_no:+receipt.revision_no});
+    msg(statusOf(saved)==='rejected'
+      ? 'Rechazo confirmado en servidor, versión '+receipt.revision_no+'. Copa oculta del inventario activo.'
+      : 'Guardado comprobado en servidor, versión '+receipt.revision_no+'. No implica aprobación científica.');
+    notify('Guardado VERIFICADO en el servidor · versión '+receipt.revision_no+'.','success');
+  }
+  let pendingReceipt=null;
+  async function retryVerify(){
+    // Se conserva el borrador mientras no exista prueba de persistencia.
+    const receipt=pendingReceipt;
+    if(state.busy)return;
+    if(!receipt){
+      if(!state.saveUncertain||!state.selected)return;
+      if(state.selectedIsNew){
+        notify('La petición de alta perdió su respuesta y aún desconocemos el UUID asignado. Exporta el borrador y busca una nueva copa en el historial antes de reintentar.','warning');
+        return;
+      }
+      try{
+        const current=await readPersistedState(idOf(state.selected));
+        const expected=Number(state.selected.get('master_revision')||0);
+        if(Number(current.revision_no)===expected){
+          state.saveUncertain=false;
+          state.modify?.setActive(state.mode==='vertices');
+          signalSafety('retry-allowed');
+          notify('El servidor conserva la revisión anterior. Puedes revisar el borrador y volver a guardar.','info');
+        }else{
+          signalSafety('conflict',{message:'Servidor v'+current.revision_no+', borrador basado en v'+expected});
+          notify('Se detectó una revisión nueva o simultánea. Descarga el borrador y revisa el historial antes de sobrescribir.','error');
+        }
+      }catch(error){notify('No fue posible comprobar la revisión remota: '+error.message,'warning');}
+      return;
+    }
+    lockSaving(true);signalSafety('verifying');
+    try{
+      const server=await readPersistedState(receipt.annotationUuid);
+      if(!verifyServerReceipt(server,receipt.response,receipt.annotationUuid)){
+        throw new Error('La revisión actual del servidor no coincide con el comprobante. Exporta el borrador y revisa el historial antes de reintentar.');
+      }
+      pendingReceipt=null;state.saveUncertain=false;
+      applyConfirmedSave(receipt.response,receipt.feature,receipt.isNew);
+      if(receipt.operation==='reject' && $('me-delete-dialog')?.open)$('me-delete-dialog').close();
+    }catch(err){
+      signalSafety('uncertain',{message:err.message});
+      notify('La verificación no pudo concluir: '+err.message,'warning');
+    }finally{lockSaving(false);}
+  }
   async function save(){
     const f=state.selected;if(!f||!state.dirty||state.busy)return;
+    if(state.saveUncertain){notify('Hay un resultado anterior sin verificar. Usa «Comprobar servidor» antes de guardar de nuevo.');return;}
+    if(pendingReceipt){
+      notify('Existe un guardado pendiente de verificación. Usa «Comprobar en servidor» antes de enviar otra vez.');
+      return;
+    }
     const reason=$('me-form-reason').value.trim();
     if(reason.length<8){notify('Escribe por qué corriges esta copa (mínimo 8 caracteres).');$('me-form-reason').focus();return;}
     const isNew=state.selectedIsNew;
     if((isNew||state.modified)&&!geometryInsideMap(f)){notify('La geometría cae fuera de la extensión del ortomosaico. Corrígela antes de guardar.');return;}
     if(!isNew && f.get('review_status')==='accepted'&&state.modified){notify('Esta copa aparece aceptada históricamente. Revisa su estado antes de editarla.');return;}
-    // Enviar SOLO lo modificado. V67 contiene metadatos históricos que no se
-    // deben revalidar, truncar ni sobrescribir cuando se cambia otro campo.
     const attributes=attributesChanged(state.formBaseline,attrs(),isNew);
     try{validateChangedText(attributes);}catch(error){notify(error.message);return;}
     if(!isNew&&!state.modified&&Object.keys(attributes).length===0){
       setDirty(false);msg('No hay cambios nuevos que guardar.');return;
     }
     const body={attributes,reason,base_sha256:cfg.baseSha};
-    if(state.modified) body.attributes.edit_method=state.geometryEditMethod||'vertices';
+    if(state.modified)body.attributes.edit_method=state.geometryEditMethod||'vertices';
     if(isNew){body.geometry=geometryForServer(f);}else{
       body.annotation_uuid=idOf(f);body.expected_revision=+f.get('master_revision')||0;
       if(state.modified)body.geometry=geometryForServer(f);
     }
-    state.busy=true;setDirty(true);$('me-save').textContent='Guardando...';
+    // Antes de tocar la red, guardar sincrónicamente la última edición local.
+    signalSafety('flush');
+    lockSaving(true);
+    $('me-save').textContent='Guardando…';
+    signalSafety('saving');
     try{
       const response=await api(isNew?cfg.createUrl:cfg.saveUrl,{method:'POST',body:JSON.stringify(body)});
-      if(isNew)state.draftSource.removeFeature(f);
-      const saved=rebuildFeatureFromServer(response.feature);
-      state.selected=null;state.selectedIsNew=false;clearSnapshot();
-      if(statusOf(saved)==='rejected'&&!state.showRejected&&state.filterStatus!=='rejected'){
-        selectFeature(null,false);
-      } else {selectFeature(saved,false);}
-      updateStats();renderList();state.vector.changed();
-      msg(statusOf(saved)==='rejected'
-        ? 'Rechazo guardado como versión '+response.revision_no+'. Copa oculta del inventario activo; sigue disponible en el filtro Rechazadas.'
-        : 'Copa guardada como versión '+response.revision_no+'. El registro NO queda aprobado para entrenamiento.');
-      notify('Cambios guardados correctamente · versión '+response.revision_no+'.','success');
-    }catch(e){msg('Error guardando: '+e.message,'error');notify('No se guardó la modificación.\n'+e.message+'\nTus cambios siguen en pantalla.');}
-    finally{state.busy=false;$('me-save').textContent='Guardar esta copa';setDirty(state.dirty);}
+      if(!response?.feature||!Number.isInteger(Number(response.revision_no)) ||
+         !response.feature_sha256 || !String(response.feature?.properties?.annotation_uuid||'')){
+        throw new Error('El servidor no devolvió un comprobante completo. No se descarta el borrador.');
+      }
+      const id=String(response.feature.properties.annotation_uuid);
+      // Si llegó HTTP 200 pero falló la comprobación, no se muestra un éxito falso.
+      pendingReceipt={response,annotationUuid:id,feature:f,isNew};
+      signalSafety('receipt',{receipt:{annotation_uuid:id,revision_no:+response.revision_no,
+        feature_sha256:response.feature_sha256}});
+      const server=await readPersistedState(id);
+      if(!verifyServerReceipt(server,response,id)){
+        throw new Error('El servidor respondió al guardado, pero la lectura posterior no coincide con la revisión o su huella.');
+      }
+      pendingReceipt=null;state.saveUncertain=false;
+      applyConfirmedSave(response,f,isNew);
+    }catch(e){
+      const uncertain=!!pendingReceipt || !e.httpStatus || e.httpStatus>=500;
+      if(uncertain){state.saveUncertain=true;state.modify?.setActive(false);}
+      const message=uncertain
+        ? 'No se pudo verificar si el servidor terminó de guardar. Conservamos el borrador; comprueba su estado antes de volver a enviar.'
+        : 'No se guardó la modificación. '+e.message;
+      msg(message,'error');
+      signalSafety(uncertain?'uncertain':'error',{message:e.message,http_status:e.httpStatus||null});
+      notify(message+' '+e.message,uncertain?'warning':'error');
+    }finally{
+      lockSaving(false);
+      $('me-save').textContent='Guardar esta copa';
+      setDirty(state.dirty);
+    }
   }
 /* SIGMAD V0.12.4 · INCORPORACIÓN PINCEL */
   function bindControls(){
@@ -513,8 +656,9 @@
       state.query='';state.filterStatus='all';state.filterSpecies='all';
       selectFeature(daughters[0],true);
       updateStats();renderList();state.vector.changed();
+      signalSafety('server-operation',{operation:'split'});
     }
-    window.SIGMAD_MASTER_BRUSH_BRIDGE = Object.freeze({state, switchMode, selectFeature, setDirty, updateMetrics, msg, alertBox, api, applySplitResult});
+    window.SIGMAD_MASTER_BRUSH_BRIDGE = Object.freeze({state, switchMode, selectFeature, setDirty, updateMetrics, msg, alertBox, api, applySplitResult, readPersistedState, retryVerify});
     window.dispatchEvent(new Event('sigmad:master:brush-bridge'));
     bindControls();renderList();updateStats();state.map.getView().fit(state.extent,{size:state.map.getSize(),padding:[23,23,23,23]});
     state.map.getView().dispatchEvent('change:resolution');

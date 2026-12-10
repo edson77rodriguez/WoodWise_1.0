@@ -58,6 +58,7 @@
       $('me-brush-redo').disabled = !valid || !redo.length;
     }
     function canEdit(withMessage=true) {
+      if(state.busy||state.saveUncertain){if(withMessage)say('Espera a que el servidor confirme el guardado o resuelve el resultado incierto.',true);return false;}
       const f=state.selected;
       if(state.masks===false){if(withMessage)say('Activa la capa Máscaras antes de usar el pincel.',true);return false;}
       if(!f || state.selectedIsNew || !state.source.hasFeature(f)) {

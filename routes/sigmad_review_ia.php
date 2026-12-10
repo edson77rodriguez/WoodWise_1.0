@@ -28,6 +28,8 @@ Route::get('/master/{analysisUuid}/annotations',[SigmadMasterWorkspaceController
         ->name('campo.master.editor.index');
     Route::get('/master/{analysisUuid}/edits', [SigmadMasterEditorController::class, 'changes'])
         ->name('campo.master.editor.changes');
+    Route::get('/master/{analysisUuid}/annotation/persisted-state', [SigmadMasterEditorController::class, 'persistedState'])
+        ->name('campo.master.editor.persisted-state');
     Route::post('/master/{analysisUuid}/annotation/save', [SigmadMasterEditorController::class, 'save'])
         ->name('campo.master.editor.save');
     Route::post('/master/{analysisUuid}/annotation/reject', [SigmadMasterEditorController::class, 'reject'])

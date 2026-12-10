@@ -246,6 +246,8 @@ final class SigmadMasterEditorController extends Controller
             'fieldDatasetCsvUrl' => route('campo.master.dataset.audit.csv', ['analysisUuid' => $analysisUuid]),
             'fieldDatasetCandidatesUrl' => route('campo.master.dataset.candidates', ['analysisUuid' => $analysisUuid]),
             'fieldLinksIndexUrl' => \Illuminate\Support\Facades\Route::has('campo.links.index') ? route('campo.links.index') : null,
+            'persistedStateUrl' => route('campo.master.editor.persisted-state', ['analysisUuid' => $analysisUuid]),
+            'userId' => (string) $request->user()->getAuthIdentifier(),
             'csrf' => csrf_token(),
         ]]);
     }
@@ -266,6 +268,42 @@ final class SigmadMasterEditorController extends Controller
                 'revision_no' => (int) $h->revision_no,
                 'feature' => json_decode($h->feature_json, true),
             ])->values()->all(),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    /**
+     * V0.12.9: comprobación de lectura posterior a la escritura.
+     * No devuelve datos originales ni muta el estado; compara revisión y SHA-256
+     * de los bytes exactos persistidos en la tabla HEAD.
+     */
+    public function persistedState(Request $request, string $analysisUuid)
+    {
+        [, $manifest] = $this->base($request, $analysisUuid);
+        $input = $request->validate([
+            'annotation_uuid' => ['required', 'string', 'max:128'],
+        ]);
+        $id = $input['annotation_uuid'];
+        $head = DB::table('sigmad_master_annotation_heads')
+            ->where('analysis_uuid', $analysisUuid)
+            ->where('annotation_uuid', $id)
+            ->first(['revision_no', 'feature_json', 'base_sha256']);
+        if ($head === null) {
+            return response()->json([
+                'annotation_uuid' => $id,
+                'exists' => false,
+                'revision_no' => 0,
+                'base_sha256' => $manifest['candidate_sha256'],
+                'feature_sha256' => null,
+            ])->header('Cache-Control', 'private, no-store');
+        }
+        abort_unless(hash_equals((string) $manifest['candidate_sha256'],
+            (string) $head->base_sha256), 409, 'La cabeza está vinculada a una capa base distinta.');
+        return response()->json([
+            'annotation_uuid' => $id,
+            'exists' => true,
+            'revision_no' => (int) $head->revision_no,
+            'base_sha256' => $head->base_sha256,
+            'feature_sha256' => hash('sha256', (string) $head->feature_json),
         ])->header('Cache-Control', 'private, no-store');
     }
 
@@ -346,6 +384,7 @@ final class SigmadMasterEditorController extends Controller
             if (in_array((string) $e->getCode(), ['23000', '23505'], true)) abort(409, 'Otra sesión guardó antes. Actualiza.');
             throw $e;
         }
+        $result['feature_sha256'] = hash('sha256', $this->json($result['feature']));
         return response()->json($result)->header('Cache-Control', 'private, no-store');
     }
 
@@ -445,6 +484,7 @@ final class SigmadMasterEditorController extends Controller
             }
             throw $e;
         }
+        $result['feature_sha256'] = hash('sha256', $this->json($result['feature']));
         return response()->json($result)->header('Cache-Control', 'private, no-store');
     }
 
@@ -493,7 +533,8 @@ final class SigmadMasterEditorController extends Controller
             ]);
             $this->writeVersion($analysisUuid, $id, $feature, 1, $sha, 'new_crown', $reason, $actor);
         }, 3);
-        return response()->json(['revision_no' => 1, 'feature' => $feature], 201)
+        return response()->json(['revision_no' => 1, 'feature' => $feature,
+            'feature_sha256' => hash('sha256', $this->json($feature))], 201)
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -722,6 +763,7 @@ final class SigmadMasterEditorController extends Controller
                 $manifest['candidate_sha256'], 'restore_v' . $target, $reason, $actor);
             return ['revision_no' => $now + 1, 'feature' => $restored];
         }, 3);
+        $result['feature_sha256'] = hash('sha256', $this->json($result['feature']));
         return response()->json($result)->header('Cache-Control', 'private, no-store');
     }
 }

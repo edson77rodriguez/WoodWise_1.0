@@ -13,6 +13,7 @@
  function canSplit(show=true){
   if(!bridge?.state?.map)return false;
   const s=bridge.state, f=s.selected;
+  if(s.busy||s.saveUncertain){if(show)msg('Guarda o comprueba primero la operación anterior.',true);return false;}
   if(!f||s.selectedIsNew||!s.source.hasFeature(f)){
    if(show)msg('Selecciona una copa guardada antes de dividirla.',true);return false;
   }
