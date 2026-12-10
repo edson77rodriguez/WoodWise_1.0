@@ -1,4 +1,4 @@
-/* SIGMAD V0.13.7 — Actas locales de inspección de cobertura. GET únicamente.
+/* SIGMAD V0.13.8 — Actas locales de inspección de cobertura. GET únicamente.
  * No certifica cobertura, no aprueba entrenamiento, no cambia anotaciones. */
 (function(root){
 'use strict';
@@ -36,7 +36,7 @@ const $=id=>document.getElementById(id),cfg=root.SIGMAD_MASTER_EDITOR_CONFIG,pan
 const state=()=>root.SIGMAD_MASTER_BRUSH_BRIDGE?.state;
 const blocked=()=>{const s=state();return !s?.map||s.dirty||s.busy||s.saveUncertain||s.selectedIsNew||!!s.invalid||!!s.outside||!/^EPSG:(326|327)\d{2}$/.test(s.crs||'');};
 const key='sigmad:coverage:v0137:'+cfg.analysisUuid+':'+cfg.baseSha;
-const checks=['me-cov-image','me-cov-all','me-cov-edge','me-cov-errors','me-cov-class'];
+// Una acción explícita confirma toda la declaración visible; no hay casillas ocultas.
 let records=[],storageOK=true,base=null,selected=null,review=null,busy=false,layer=null,source=null,epoch=0;
 const say=(m,error=false)=>{$('me-cov-message').textContent=m;$('me-cov-message').dataset.error=error?'yes':'no';};
 try{const raw=JSON.parse(localStorage.getItem(key)||'[]');if(!Array.isArray(raw)||raw.some(r=>!valid(r.extent)||typeof r.fingerprint!=='string'||typeof r.id!=='string'||r.analysis_uuid!==cfg.analysisUuid||r.base_sha256!==cfg.baseSha))throw Error('Actas locales incompatibles.');records=raw;}catch(e){storageOK=false;say('No se puede leer el almacenamiento local: '+e.message,true);}
@@ -54,35 +54,48 @@ async function snapshot(){
 }
 const fingerprint=async (e,snap,report)=>hash(stable({analysis_uuid:cfg.analysisUuid,base_sha256:cfg.baseSha,crs:snap.crs,extent:e,features:report.hits.map(r=>[r.id,r.digest])}));
 const recordId=e=>e.join(':');
-function clearChecks(){for(const k of checks)$(k).checked=false;$('me-cov-note').value='';}
+function clearChecks(){$('me-cov-note').value='';}
 function invalidate(){epoch++;review=null;clearChecks();render();}
 function draw(){if(!selected||!state()?.map)return;if(!source){source=new ol.source.Vector();layer=new ol.layer.Vector({source,style:new ol.style.Style({stroke:new ol.style.Stroke({color:'#00d6e3',width:3,lineDash:[8,4]})})});layer.setZIndex(100);state().map.addLayer(layer);}source.clear();source.addFeature(new ol.Feature(ol.geom.Polygon.fromExtent(selected)));layer.setVisible(panel.open);}
 function focus(){if(blocked()||!selected)return;draw();state().map.getView().fit(selected,{size:state().map.getSize(),padding:[28,28,28,28],duration:200});}
 function setRegion(e){if(!valid(e)||!contains(state().extent,e))throw Error('La celda sale de la extensión rectangular del ortomosaico. Selecciona otra celda o reduce el tamaño.');selected=e.slice();invalidate();draw();focus();say('Celda enfocada. Inspecciona toda la región con y sin máscaras.');}
-function render(){const unsafe=blocked()||busy,rr=review?.report;for(const k of ['me-cov-center','me-cov-sector','me-cov-audit','me-cov-export','me-cov-load','me-cov-unfiltered'])$(k).disabled=unsafe; $('me-cov-audit').disabled=unsafe||!selected;$('me-cov-load').disabled=unsafe||!$('me-cov-records').value;
- $('me-cov-selected').textContent=selected?`${selected[2]-selected[0]} × ${selected[3]-selected[1]} m · UTM ${selected[0]}, ${selected[1]}`:'Sin región seleccionada.';
- $('me-cov-counts').textContent=rr?`${rr.hits.length} envolventes intersectan · ${rr.candidates.length} candidatas · ${rr.pending.length} pendientes · ${rr.split.length} alertas de división · ${rr.cross.length} copas cruzan el borde · ${rr.rejected.length} rechazos.`:'Consulta las anotaciones persistidas de esta celda.';
- $('me-cov-list').textContent=rr?[...rr.pending,...rr.split].map(r=>r.id).filter((v,i,a)=>a.indexOf(v)===i).join(', ').slice(0,800):'';
- const s=state(),unfiltered=s?.filterStatus==='all'&&s?.filterSpecies==='all'&&!s?.query&&!s?.sectorFilter&&s?.masks;
- $('me-cov-save').disabled=unsafe||!storageOK||!rr?.eligible||!unfiltered||!checks.every(k=>$(k).checked)||$('me-cov-note').value.trim().length<20;
- $('me-cov-total').textContent=`${records.length} actas locales · vigencia comprobada al exportar. ${storageOK?'':'Almacenamiento local no disponible.'}`;
+function render(){
+ const unsafe=blocked()||busy,rr=review?.report,s=state();
+ const unfiltered=s?.filterStatus==='all'&&s?.filterSpecies==='all'&&!s?.query&&!s?.sectorFilter&&s?.masks;
+ for(const k of ['me-cov-center','me-cov-sector'])$(k).disabled=unsafe;
+ $('me-cov-export').disabled=unsafe||!records.length;
+ $('me-cov-load').disabled=unsafe||!$('me-cov-records').value;
+ $('me-cov-audit').disabled=unsafe||!selected;
+ $('me-cov-result').hidden=!selected;
+ $('me-cov-selected').textContent=selected?`Zona de ${selected[2]-selected[0]} × ${selected[3]-selected[1]} m`:'';
+ $('me-cov-counts').textContent=rr?`${rr.candidates.length} ${rr.candidates.length===1?'copa trabajada':'copas trabajadas'} · ${rr.pending.length} ${rr.pending.length===1?'pendiente':'pendientes'}${rr.split.length?' · '+rr.split.length+' por separar':''}`:(busy?'Comprobando zona…':'Actualiza para ver el avance.');
+ const issues=rr?[...rr.pending,...rr.split].map(r=>r.id.replace(/^original:/,'')).filter((v,i,a)=>a.indexOf(v)===i):[];
+ $('me-cov-list').hidden=!issues.length;
+ $('me-cov-list').textContent=issues.length?'Por revisar: '+issues.slice(0,8).join(', ')+(issues.length>8?' y '+(issues.length-8)+' más.':''):'';
+ $('me-cov-unfiltered').hidden=!selected||!!unfiltered;
+ $('me-cov-unfiltered').disabled=unsafe;
+ $('me-cov-confirm').hidden=!rr?.eligible;
+ $('me-cov-confirm-text').textContent=(rr?.eligible&&!rr.active.length?'No hay copas activas registradas. Guarda solo si realmente no hay árboles visibles. ':'')+'Antes de guardar, revisa con y sin máscaras: todas las copas visibles y sus bordes, sin omisiones, fusiones ni duplicados. La imagen debe estar completa. Incluye todas las especies.';
+ $('me-cov-save').disabled=unsafe||!storageOK||!rr?.eligible||!unfiltered;
+ $('me-cov-save').textContent=busy?'Comprobando…':(rr?.eligible&&!rr.active.length?'Confirmar zona sin árboles':'Marcar zona revisada');
+ $('me-cov-total').textContent=records.length+' guardada'+(records.length===1?'':'s');
 }
 function backup(){const payload={schema:'sigmad-coverage-local-backup-v0137',analysis_uuid:cfg.analysisUuid,base_sha256:cfg.baseSha,exported_at_utc:new Date().toISOString(),training_approved:false,records};const u=URL.createObjectURL(new Blob([JSON.stringify(payload)],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='SIGMAD_actas_locales_'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);say('Respaldo local descargado; no se ha comprobado su vigencia.');}
 function refreshRecords(){const sel=$('me-cov-records'),old=sel.value;sel.replaceChildren(new Option('Selecciona un acta',''));for(const r of records)sel.add(new Option(`${r.extent[0]}, ${r.extent[1]} · ${r.extent[2]-r.extent[0]} m`,r.id));sel.value=records.some(r=>r.id===old)?old:'';render();}
 async function run(fn){if(busy)return;busy=true;render();try{guard();await fn();}catch(e){say(e.message||String(e),true);}finally{busy=false;render();}}
-async function audit(){if(!selected)return;const e=selected.slice(),stamp=epoch;review=null;clearChecks();render();say('Consultando base y revisiones actuales…');const snap=await snapshot(),report=inspect(snap.rows,e),fp=await fingerprint(e,snap,report);guard();if(stamp!==epoch)throw Error('El mapa cambió. Repite la inspección.');review={report,fingerprint:fp};say(report.eligible?'Sin impedimentos automáticos de estado. Falta inspección visual completa.':'Hay copas pendientes o divisiones no reconciliadas. Resuélvelas primero.',!report.eligible);}
+async function audit(){if(!selected)return;const e=selected.slice(),stamp=epoch;review=null;clearChecks();render();say('Consultando base y revisiones actuales…');const snap=await snapshot(),report=inspect(snap.rows,e),fp=await fingerprint(e,snap,report);guard();if(stamp!==epoch)throw Error('El mapa cambió. Repite la inspección.');review={report,fingerprint:fp};say(report.eligible?'Revisa la imagen antes de marcar la zona.':'Termina las copas pendientes o divisiones y actualiza la zona.',!report.eligible);}
 function unfilter(){if(blocked()||busy)return;$('me-clear-filters').click();$('me-sector-clear')?.click();if(!state().masks)$('me-toggle-masks').click();render();say('Filtros restablecidos. Alterna máscaras para comprobar omisiones.');}
-async function save(){if(!review||!selected||!review.report.eligible||!storageOK||!checks.every(k=>$(k).checked)||$('me-cov-note').value.trim().length<20)return;const e=selected.slice(),old=review.fingerprint,stamp=epoch,note=$('me-cov-note').value.trim();const snap=await snapshot(),report=inspect(snap.rows,e),fp=await fingerprint(e,snap,report);guard();if(stamp!==epoch||fp!==old||!report.eligible){invalidate();throw Error('Las anotaciones cambiaron. Repite la inspección.');}
- const s=state();if(s.query||s.sectorFilter||s.filterStatus!=='all'||s.filterSpecies!=='all'||!s.masks||!checks.every(k=>$(k).checked)||note!==$('me-cov-note').value.trim())throw Error('Restablece filtros y confirma la lista de verificación.');
- const r={id:recordId(e),analysis_uuid:cfg.analysisUuid,base_sha256:cfg.baseSha,crs:snap.crs,extent:e,fingerprint:fp,recorded_at_utc:new Date().toISOString(),note,checklist:{imagery_visually_inspected:true,omissions_checked:true,borders_checked:true,false_detections_and_duplicates_checked:true,single_class_tree_crown_scope:true},annotation_refs:report.hits.map(x=>({annotation_uuid:x.id,revision:x.revision,status:x.status,sha256:x.digest})),coverage_declaration:'human_visual_local',coverage_verified:false,training_approved:false};
- const latest=JSON.parse(localStorage.getItem(key)||'[]');if(stable(latest)!==stable(records))throw Error('Las actas cambiaron en otra pestaña. Recarga antes de actualizar.');const next=records.filter(x=>x.id!==r.id).concat(r);localStorage.setItem(key,JSON.stringify(next));records=next;clearChecks();refreshRecords();say('Acta guardada en este navegador. Descarga un respaldo GeoJSON. No se modificó el servidor.');}
+async function save(){if(!review||!selected||!review.report.eligible||!storageOK)return;const e=selected.slice(),old=review.fingerprint,stamp=epoch,note=$('me-cov-note').value.trim();const snap=await snapshot(),report=inspect(snap.rows,e),fp=await fingerprint(e,snap,report);guard();if(stamp!==epoch||fp!==old||!report.eligible){invalidate();throw Error('Las anotaciones cambiaron. Repite la inspección.');}
+ const s=state();if(s.query||s.sectorFilter||s.filterStatus!=='all'||s.filterSpecies!=='all'||!s.masks||note!==$('me-cov-note').value.trim())throw Error('Muestra todas las copas y vuelve a confirmar la zona.');
+ const r={id:recordId(e),analysis_uuid:cfg.analysisUuid,base_sha256:cfg.baseSha,crs:snap.crs,extent:e,fingerprint:fp,recorded_at_utc:new Date().toISOString(),note,confirmation_method:'explicit_visual_declaration_v0138',checklist:{imagery_visually_inspected:true,omissions_checked:true,borders_checked:true,false_detections_and_duplicates_checked:true,single_class_tree_crown_scope:true},annotation_refs:report.hits.map(x=>({annotation_uuid:x.id,revision:x.revision,status:x.status,sha256:x.digest})),coverage_declaration:'human_visual_local',coverage_verified:false,training_approved:false};
+ const latest=JSON.parse(localStorage.getItem(key)||'[]');if(stable(latest)!==stable(records))throw Error('Las actas cambiaron en otra pestaña. Recarga antes de actualizar.');const next=records.filter(x=>x.id!==r.id).concat(r);localStorage.setItem(key,JSON.stringify(next));records=next;review=null;clearChecks();refreshRecords();say('Zona guardada en este navegador. Puedes continuar con otra.');}
 async function exportRegions(){say('Verificando vigencia de todas las actas…');const snap=await snapshot(),features=[],stale=[];for(const r of records){const report=inspect(snap.rows,r.extent);if(r.crs!==snap.crs||!contains(state().extent,r.extent)||!report.eligible||await fingerprint(r.extent,snap,report)!==r.fingerprint){stale.push(r.id);continue;}const [x,y,X,Y]=r.extent;const corners=[[x,y],[X,y],[X,Y],[x,Y],[x,y]].map(p=>root.proj4(snap.crs,'EPSG:4326',p));features.push({type:'Feature',geometry:{type:'Polygon',coordinates:[corners]},properties:{...r,annotation_refs:r.annotation_refs,current_at_export:true}});}guard();const out={type:'FeatureCollection',features,sigmad_export:{schema:'sigmad-coverage-local-v0137',analysis_uuid:cfg.analysisUuid,base_sha256:cfg.baseSha,geometry_crs:'EPSG:4326',native_crs:snap.crs,effective_feature_set_sha256:snap.digest,exported_at_utc:new Date().toISOString(),current_count:features.length,stale_count:stale.length,stale_region_ids:stale,coverage_verified:false,training_approved:false,warning:'Actas locales declarativas, no certificación. Envolventes conservadoras; límites UTM exactos en properties.extent. Verificar imagen válida, cobertura y topología localmente antes de generar dataset.'}};const url=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:'application/geo+json'})),a=document.createElement('a');a.href=url;a.download='SIGMAD_regiones_inspeccionadas_'+cfg.analysisUuid+'_'+new Date().toISOString().replace(/[:.]/g,'-')+'.geojson';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);say(`${features.length} actas vigentes descargadas; ${stale.length} obsoletas excluidas. Conserva el respaldo junto a la capa completa.`);}
-$('me-cov-center').onclick=()=>{if(blocked()||busy)return;try{setRegion(region(state().map.getView().getCenter(),Number($('me-cov-size').value)));}catch(e){say(e.message,true);}};
-$('me-cov-sector').onclick=()=>{if(blocked()||busy)return;try{const v=$('me-dq-sector').value.split(':').map(Number),n=Number($('me-dq-size').value);if(v.length!==2||!v.every(Number.isInteger))throw Error('Selecciona una celda en Revisión rápida → Diagnóstico por celda UTM.');setRegion([v[0]*n,v[1]*n,(v[0]+1)*n,(v[1]+1)*n]);}catch(e){say(e.message,true);}};
-$('me-cov-load').onclick=()=>{if(blocked()||busy)return;const r=records.find(r=>r.id===$('me-cov-records').value);if(r)try{setRegion(r.extent);}catch(e){say(e.message,true);}};
+$('me-cov-center').onclick=()=>{if(blocked()||busy)return;try{unfilter();setRegion(region(state().map.getView().getCenter(),Number($('me-cov-size').value)));run(audit);}catch(e){say(e.message,true);}};
+$('me-cov-sector').onclick=()=>{if(blocked()||busy)return;try{const v=$('me-dq-sector').value.split(':').map(Number),n=Number($('me-dq-size').value);if(v.length!==2||!v.every(Number.isInteger))throw Error('Selecciona una celda en Revisión rápida → Diagnóstico por celda UTM.');unfilter();setRegion([v[0]*n,v[1]*n,(v[0]+1)*n,(v[1]+1)*n]);run(audit);}catch(e){say(e.message,true);}};
+$('me-cov-load').onclick=()=>{if(blocked()||busy)return;const r=records.find(r=>r.id===$('me-cov-records').value);if(r)try{unfilter();setRegion(r.extent);run(audit);}catch(e){say(e.message,true);}};
 $('me-cov-backup').onclick=backup;
 $('me-cov-records').onchange=render;$('me-cov-audit').onclick=()=>run(audit);$('me-cov-save').onclick=()=>run(save);$('me-cov-export').onclick=()=>run(exportRegions);$('me-cov-unfiltered').onclick=unfilter;
-for(const k of [...checks,'me-cov-note'])$(k).addEventListener('input',render);
+$('me-cov-note').addEventListener('input',render);
 for(const e of ['feature-replaced','inventory-changed','draft-discarded'])root.addEventListener('sigmad:master:'+e,invalidate);
 root.addEventListener('sigmad:master:safety',()=>{if(blocked()){if(review||busy)invalidate();else render();}else render();});
 root.addEventListener('sigmad:master:brush-bridge',render);

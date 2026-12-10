@@ -1,6 +1,6 @@
 @extends('layouts.uav')
 
-@section('title', 'SIGMAD · Laboratorio Maestro de Anotación V0.13.7')
+@section('title', 'SIGMAD · Laboratorio Maestro de Anotación V0.13.8')
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('sigmad-campo-assets/vendor/ol.css') }}">
@@ -20,7 +20,7 @@
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-premium.css') }}?v=0133manual1">
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-export.css') }}?v=0135">
 <link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-dataset-quality.css') }}?v=0136">
-<link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-coverage.css') }}?v=0137">
+<link rel="stylesheet" href="{{ asset('sigmad-master-editor-assets/master-coverage.css') }}?v=0138">
 @endpush
 
 @section('content')
@@ -28,7 +28,7 @@
   <header class="me-topbar">
     <div class="me-brand">
       <div class="me-mark">S<span>•</span></div>
-      <div><div class="me-kicker">SIGMAD / Inteligencia geoespacial</div><h1>Laboratorio maestro <small>V0.13.7</small></h1></div>
+      <div><div class="me-kicker">SIGMAD / Inteligencia geoespacial</div><h1>Laboratorio maestro <small>V0.13.8</small></h1></div>
     </div>
     <div class="me-topmeta">
       <div class="me-workspace-actions" aria-label="Opciones del espacio de trabajo">
@@ -96,38 +96,36 @@
           <p id="me-dq-message" role="status" aria-live="polite">No modifica las geometrías.</p>
         </div>
       </details>
-      <!-- V0.13.7: cobertura visual declarativa, sin aprobación ni escritura remota -->
-      <details id="me-cov-panel" class="me-dq-panel me-cov-panel">
-        <summary>Cobertura de regiones <span>Dataset · V0.13.7</span></summary>
-        <div class="me-dq-body me-cov-body">
-          <p id="me-cov-total" class="me-cov-info">Actas locales.</p>
-          <label for="me-cov-size">Tamaño de celda UTM (m)</label>
-          <select id="me-cov-size"><option value="25">25 × 25</option><option value="50" selected>50 × 50</option><option value="100">100 × 100</option></select>
-          <button id="me-cov-center" type="button" disabled>Seleccionar celda del centro del mapa</button>
-          <button id="me-cov-sector" type="button" disabled>Usar celda de Revisión rápida</button>
-          <p id="me-cov-selected" class="me-dq-selected">Sin región seleccionada.</p>
-          <button id="me-cov-unfiltered" type="button" disabled>Restablecer filtros y mostrar máscaras</button>
-          <button id="me-cov-audit" type="button" disabled>Comprobar anotaciones en servidor</button>
-          <p id="me-cov-counts" class="me-cov-info">Sin diagnóstico.</p>
-          <p id="me-cov-list" class="me-cov-list"></p>
-          <small>Incluye todas las envolventes que tocan la celda, aunque el centro de la copa esté fuera. Puede incluir falsos positivos de intersección. Pendientes y divisiones activas bloquean el acta.</small>
-          <fieldset class="me-cov-checks"><legend>Inspección visual completa</legend>
-            <label><input id="me-cov-image" type="checkbox"> Imagen válida en toda la celda, sin NoData ni teselas faltantes.</label>
-            <label><input id="me-cov-all" type="checkbox"> Revisé con y sin máscaras: ninguna copa visible quedó omitida.</label>
-            <label><input id="me-cov-edge" type="checkbox"> Verifiqué las copas que cruzan los bordes.</label>
-            <label><input id="me-cov-errors" type="checkbox"> Revisé falsos positivos, duplicados, fusiones y contornos.</label>
-            <label><input id="me-cov-class" type="checkbox"> Inspeccioné todas las copas visibles (clase única tree_crown); no presupongo especie.</label>
-          </fieldset>
-          <label for="me-cov-note">Evidencia y limitaciones observadas (mín. 20 caracteres)</label>
-          <textarea id="me-cov-note" rows="3" maxlength="1000" placeholder="Cómo revisaste el área, sombras, bordes, omisiones, limitaciones…"></textarea>
-          <button id="me-cov-save" type="button" disabled>Guardar / actualizar acta local</button>
-          <small>Declaración visual local, no dictamen científico. No se guarda en Laravel, ni acredita cobertura automática. Puede quedar obsoleta si cambia una anotación relevante.</small>
-          <label for="me-cov-records">Actas de este navegador</label><select id="me-cov-records"><option value="">Selecciona un acta</option></select>
-          <button id="me-cov-load" type="button" disabled>Enfocar acta anterior</button>
-          <button id="me-cov-export" type="button" disabled>↓ Descargar regiones vigentes · GeoJSON</button>
-          <button id="me-cov-backup" type="button">↓ Respaldo de todas las actas · JSON</button>
-          <small>Descarga el respaldo antes de cambiar de equipo, usuario o limpiar el navegador. La restauración/importación no está incluida en esta versión.</small>
-          <p id="me-cov-message" role="status" aria-live="polite">Sin acta seleccionada.</p>
+      <!-- V0.13.8: cobertura simplificada; conserva las actas V0.13.7 -->
+      <details id="me-cov-panel" class="me-cov-panel">
+        <summary>Revisar zonas <span id="me-cov-total" class="me-cov-total">0 guardadas</span></summary>
+        <div class="me-cov-body">
+          <p class="me-cov-hint">Acerca el mapa a la zona que quieras revisar.</p>
+          <div class="me-cov-size-row"><label for="me-cov-size">Tamaño</label><select id="me-cov-size"><option value="25" selected>25 × 25 m</option><option value="50">50 × 50 m</option><option value="100">100 × 100 m</option></select></div>
+          <button id="me-cov-center" class="me-cov-primary" type="button" disabled>Revisar esta zona</button>
+          <div id="me-cov-result" class="me-cov-result" hidden>
+            <p id="me-cov-selected"></p>
+            <p id="me-cov-counts" class="me-cov-counts"></p>
+            <p id="me-cov-list" class="me-cov-list" hidden></p>
+            <button id="me-cov-audit" type="button" disabled>Actualizar zona</button>
+            <button id="me-cov-unfiltered" type="button" hidden>Mostrar todas las copas</button>
+          </div>
+          <div id="me-cov-confirm" class="me-cov-confirm" hidden>
+            <p id="me-cov-confirm-text">Antes de guardar, revisa la imagen con y sin máscaras: todas las copas visibles y sus bordes, sin omisiones, fusiones ni duplicados; la imagen debe estar completa. Incluye todas las especies.</p>
+            <button id="me-cov-save" class="me-cov-primary" type="button" disabled>Marcar zona revisada</button>
+          </div>
+          <p id="me-cov-message" class="me-cov-message" role="status" aria-live="polite">Elige una zona para comenzar.</p>
+          <button id="me-cov-export" type="button" disabled>Descargar zonas revisadas</button>
+          <details class="me-cov-more"><summary>Más opciones</summary>
+            <label for="me-cov-note">Nota (opcional, antes de guardar)</label>
+            <textarea id="me-cov-note" rows="2" maxlength="1000" placeholder="Algún detalle que quieras conservar…"></textarea>
+            <button id="me-cov-sector" type="button" disabled>Usar zona de Revisión rápida</button>
+            <label for="me-cov-records">Zonas guardadas</label>
+            <select id="me-cov-records"><option value="">Selecciona una zona</option></select>
+            <button id="me-cov-load" type="button" disabled>Ver zona guardada</button>
+            <button id="me-cov-backup" type="button">Descargar respaldo JSON</button>
+            <p class="me-cov-hint">Se guardan en este navegador. Descarga respaldos. La revisión visual no autoriza entrenamiento; las zonas modificadas se excluyen al exportar.</p>
+          </details>
         </div>
       </details>
       <label class="me-search-wrap"><span aria-hidden="true">⌕</span><input id="me-search" type="search" placeholder="OBJ_075, MAN-0041, Eq10055..." autocomplete="off" aria-label="Buscar anotación"></label>
@@ -360,5 +358,5 @@
 <script src="{{ asset('sigmad-master-editor-assets/master-premium.js') }}?v=0133manual1" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-export.js') }}?v=0135" defer></script>
 <script src="{{ asset('sigmad-master-editor-assets/master-dataset-quality.js') }}?v=0136" defer></script>
-<script src="{{ asset('sigmad-master-editor-assets/master-coverage.js') }}?v=0137" defer></script>
+<script src="{{ asset('sigmad-master-editor-assets/master-coverage.js') }}?v=0138" defer></script>
 @endsection

@@ -1,2 +1,30 @@
-/* SIGMAD V0.13.7 — panel adicional; reutiliza el sistema visual de V0.13.6 */
-.me-cov-panel{border-color:#8ebbb2}.me-cov-info{border:1px solid #b9cfc9;border-radius:7px;padding:8px}.me-cov-list:empty{display:none}.me-cov-list{font-size:11px;max-height:100px;overflow:auto}.me-cov-checks{min-width:0;border:1px solid #b9cfc9;border-radius:8px;margin:3px 0;padding:8px;display:grid;gap:7px}.me-cov-checks legend{font-size:11px;font-weight:650;padding:0 4px}.me-cov-checks label{display:flex;align-items:flex-start;gap:7px;font-weight:400;line-height:1.45;margin:0}.me-cov-checks input{flex:0 0 auto;margin:2px 0 0;accent-color:#176b59}.me-cov-body #me-cov-save{background:#176b59;border-color:#176b59;color:white}.me-cov-body #me-cov-export{font-weight:650}.me-cov-body #me-cov-message[data-error=yes]{color:#b44a4a}.me-cov-body #me-cov-backup{font-size:11px}
+/* SIGMAD V0.13.8 — panel compacto, independiente de estilos de formularios globales */
+#me-cov-panel{flex:0 0 auto;min-width:0;max-width:100%;box-sizing:border-box;border:1px solid #9dbfb6;border-radius:10px;margin:6px 0;color:inherit;}
+#me-cov-panel>summary{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;cursor:pointer;padding:10px 9px;font-size:13px;font-weight:650;line-height:1.35;list-style:none;}
+#me-cov-panel>summary::-webkit-details-marker{display:none}
+#me-cov-panel>summary::before{content:'›';font-size:16px;flex:none;line-height:1}
+#me-cov-panel[open]>summary::before{transform:rotate(90deg)}
+#me-cov-panel .me-cov-total{margin-left:auto;font-size:11px;font-weight:500;white-space:normal;text-align:right;}
+#me-cov-panel .me-cov-body{display:flex;flex-direction:column;gap:8px;box-sizing:border-box;min-width:0;max-width:100%;padding:0 9px 10px;max-height:min(45vh,420px);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;font-size:12px;line-height:1.45;}
+#me-cov-panel .me-cov-body>*{flex:0 0 auto;min-width:0;max-width:100%;}
+#me-cov-panel [hidden]{display:none!important;}
+#me-cov-panel p,#me-cov-panel label{display:block;position:static;visibility:visible;opacity:1;color:inherit;margin:0;font-size:12px;line-height:1.45;white-space:normal;overflow-wrap:anywhere;}
+#me-cov-panel .me-cov-hint{font-size:11px;opacity:.83;}
+#me-cov-panel .me-cov-size-row{display:flex;align-items:center;gap:8px;}
+#me-cov-panel .me-cov-size-row label{flex:0 0 auto;}
+#me-cov-panel .me-cov-size-row select{flex:1 1 auto;width:0;}
+#me-cov-panel button,#me-cov-panel select,#me-cov-panel textarea{box-sizing:border-box;width:100%;min-width:0;max-width:100%;border:1px solid #9dbfb6;border-radius:7px;padding:8px;font:inherit;color:inherit;background:transparent;white-space:normal;overflow-wrap:anywhere;min-height:34px;}
+#me-cov-panel select{background:var(--me-surface,#fff);color:#203c34;}
+#me-cov-panel button{cursor:pointer;height:auto;text-align:center;line-height:1.35;}
+#me-cov-panel button.me-cov-primary{background:#176b59;color:#fff;border-color:#176b59;font-weight:650;}
+#me-cov-panel button:disabled{opacity:.48;cursor:not-allowed;}
+#me-cov-panel .me-cov-result,#me-cov-panel .me-cov-confirm{display:flex;flex-direction:column;gap:6px;border:1px solid #b9cfc9;border-radius:8px;padding:8px;min-width:0;}
+#me-cov-panel .me-cov-counts{font-weight:650;}
+#me-cov-panel .me-cov-list{font-size:11px;}
+#me-cov-panel .me-cov-message{font-size:11px;}
+#me-cov-panel .me-cov-message[data-error=yes]{color:#b44a4a;}
+#me-cov-panel .me-cov-more{border-top:1px solid #b9cfc9;padding-top:6px;min-width:0;}
+#me-cov-panel .me-cov-more>summary{cursor:pointer;font-size:11px;font-weight:650;white-space:normal;}
+#me-cov-panel .me-cov-more[open]>:not(summary){margin-top:7px;}
+#me-cov-panel textarea{resize:vertical;min-height:48px;}
+#me-cov-panel :focus-visible{outline:2px solid #47aa92;outline-offset:1px;}
