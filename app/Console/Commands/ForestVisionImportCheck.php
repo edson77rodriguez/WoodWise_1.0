@@ -10,6 +10,7 @@ use App\Models\Mosaic;
 use App\Models\Project;
 use App\Services\ForestVision\ForestVisionManifestService;
 use App\Services\ForestVision\ForestVisionException;
+use App\Services\ForestVision\ForestVisionGeoJsonReader;
 use Illuminate\Console\Command;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Client\Request;
@@ -104,6 +105,33 @@ final class ForestVisionImportCheck extends Command
             $this->check($done->status==='completed' && $done->parameters['import_state']==='verified' && $done->artifacts->count()===5 && $done->summary['confirmed_tree_count']===null && $done->result_prefix===$prefix,'Importación atómica de 5 artefactos y conservación de null');
             $before=$calls; $again=$service->import($j,101);
             $this->check($again->status==='completed' && AnalysisArtifact::count()===5 && $calls===$before,'Importación repetida idempotente sin nuevas consultas');
+            $remote2 = str_repeat('b',32); $prefix2 = "projects/{$p->uuid}/mosaics/{$mUuid}/analyses/{$remote2}/sigmad-v31/";
+            $recovery = $manifest; $recovery['job_id'] = $remote2;
+            $recovery['summary'] += ['mode'=>'VISION_ONLY','runtime_version'=>'SIGMAD_VISION_V314','release_id'=>'MOCK_RELEASE'];
+            foreach ($recovery['artifacts'] as &$a) { $a['object_key'] = $prefix2.$a['name']; $disk->put($a['object_key'],$files[$a['name']]); } unset($a);
+            $disk->put($prefix2.'manifest.json',json_encode($recovery,JSON_THROW_ON_ERROR));
+            $this->reject(fn()=> $service->recoverPublished($mUuid,$remote2,999,'SIGMAD_VISION_V314','MOCK_RELEASE'));
+            $before = $calls;
+            $audit = $service->recoverPublished($mUuid,$remote2,101,'SIGMAD_VISION_V314','MOCK_RELEASE');
+            $this->check($audit['verified'] && !$audit['committed'] && AnalysisJob::count()===1 && $calls===$before,'09D.1 auditoría R2 sin escrituras ni HTTP');
+            $this->reject(fn()=> $service->recoverPublished($mUuid,$remote2,101,'SIGMAD_VISION_V314','MOCK_RELEASE',true,str_repeat('0',64)));
+            $this->check(AnalysisJob::count()===1,'09D.1 hash del diagnóstico obligatorio');
+            $recovered = $service->recoverPublished($mUuid,$remote2,101,'SIGMAD_VISION_V314','MOCK_RELEASE',true,$audit['manifest_sha256']);
+            $again2 = $service->recoverPublished($mUuid,$remote2,101,'SIGMAD_VISION_V314','MOCK_RELEASE',true,$audit['manifest_sha256']);
+            $this->check($recovered['committed'] && $recovered['local_uuid']===$again2['local_uuid'] && AnalysisJob::count()===2 && AnalysisArtifact::count()===10 && $calls===$before,'09D.1 recuperación atómica idempotente sin POST');
+            $large = tmpfile();
+            if (!is_resource($large)) throw new \RuntimeException('Temporary file unavailable');
+            try {
+                fwrite($large,'{"type":"FeatureCollection","features":[');
+                $ring = array_fill(0,4000,[-100.123456789,19.123456789]);
+                for ($i=0;$i<550;$i++) {
+                    if ($i>0) fwrite($large,',');
+                    fwrite($large,json_encode(['type'=>'Feature','properties'=>['operational_id'=>'P'.$i], 'geometry'=>['type'=>'Polygon','coordinates'=>[$ring]]],JSON_THROW_ON_ERROR));
+                }
+                fwrite($large,']}'); $bytes = ftell($large); rewind($large);
+                $n = (new ForestVisionGeoJsonReader($large))->eachFeature(function(array $f) { if (count($f['geometry']['coordinates'][0])!==4000) throw new \RuntimeException('Invalid fixture'); });
+                $this->check($bytes>61814168 && $n===550,'09D.1 lector incremental de GeoJSON sintético mayor al real');
+            } finally { fclose($large); }
             $this->info('[OK] 09D MOCK COMPLETO. Sin R2 real, sin trabajos GPU y sin cambios en la BD de producción.'); return self::SUCCESS;
         } catch (\Throwable $e) {
             $this->error('[ERROR] Prueba interrumpida ('.class_basename($e).'). Revisar último control aprobado.'); return self::FAILURE;

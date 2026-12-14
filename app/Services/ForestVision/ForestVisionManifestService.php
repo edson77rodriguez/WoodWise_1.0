@@ -6,6 +6,7 @@ namespace App\Services\ForestVision;
 
 use App\Models\AnalysisArtifact;
 use App\Models\AnalysisJob;
+use App\Models\Mosaic;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -21,7 +22,7 @@ final class ForestVisionManifestService
     ];
     // MVP guardrails, not limits of the remote engine. Review for larger mosaics.
     private const MANIFEST_LIMIT = 2 * 1024 * 1024;
-    private const JSON_LIMIT = 32 * 1024 * 1024;
+    private const JSON_LIMIT = 128 * 1024 * 1024;
     private const FILE_LIMIT = 256 * 1024 * 1024;
 
     public function __construct(private readonly ForestVisionClient $client) {}
@@ -37,11 +38,71 @@ final class ForestVisionManifestService
             $this->fail('Estado local no elegible para importar.');
         }
         $response = $this->client->jobArtifacts($identity['job_id']);
-        $prefix = "projects/{$identity['project_uuid']}/mosaics/{$identity['mosaic_uuid']}/analyses/{$identity['job_id']}/sigmad-v31/";
-        if ($response['manifest_object_key'] !== $prefix.'manifest.json') {
-            $this->fail('Ruta del manifiesto incompatible.');
-        }
+        $prefix = $this->prefix($identity);
+        if ($response['manifest_object_key'] !== $prefix.'manifest.json') $this->fail('Ruta del manifiesto incompatible.');
         $api = $this->descriptors($response['artifacts'], $prefix, true);
+        [$records, $summary] = $this->verifyFiles($identity, $api);
+        return $this->persist($job, $userId, $identity, $records, $summary, $prefix, 'api_and_r2');
+    }
+
+    /** Explicit operator recovery of an already-published job, without POST or API dependency. */
+    public function recoverPublished(string $mosaicUuid, string $remote, int $userId, string $runtime, string $release, bool $commit = false, ?string $expectedManifest = null): array
+    {
+        if (!Str::isUuid($mosaicUuid) || !ForestVisionClient::validRemoteId($remote) || $userId < 1
+            || $runtime === '' || $release === '') $this->fail('Parámetros de recuperación inválidos.');
+        $m = Mosaic::query()->with('project')->where('uuid',$mosaicUuid)->firstOrFail();
+        $this->assertRecoveryMosaic($m,$userId);
+        $identity = ['job_id'=>$remote,'project_uuid'=>$m->project->uuid,'mosaic_uuid'=>$m->uuid,
+            'runtime_version'=>$runtime,'release_id'=>$release];
+        $prefix = $this->prefix($identity);
+        [$records,$summary] = $this->verifyFiles($identity, null);
+        if (($summary['mode'] ?? null) !== 'VISION_ONLY' || ($summary['runtime_version'] ?? null) !== $runtime
+            || ($summary['release_id'] ?? null) !== $release) $this->fail('Resumen de recuperación incompatible.');
+        $result = ['verified'=>true,'source'=>'r2_published_manifest','manifest_sha256'=>$records['manifest']['sha256'],
+            'artifact_count'=>count($records),'forest_units'=>$summary['forest_units'],'local_uuid'=>null,'committed'=>false];
+        if (!$commit) return $result;
+        if (!is_string($expectedManifest) || !hash_equals($records['manifest']['sha256'],strtolower($expectedManifest))) $this->fail('Hash del manifiesto distinto del diagnóstico previo.');
+        $job = DB::transaction(function () use ($m,$userId,$identity,$records,$summary,$prefix,$remote,$runtime,$release) {
+            $current = Mosaic::query()->lockForUpdate()->findOrFail($m->id);
+            $current->load('project'); $this->assertRecoveryMosaic($current,$userId);
+            if ($current->uuid !== $identity['mosaic_uuid'] || $current->project->uuid !== $identity['project_uuid']) $this->fail('Identidad del mosaico cambió.');
+            $existing = AnalysisJob::query()->where('forest_vision_remote_job_id',$remote)->lockForUpdate()->first();
+            if ($existing) {
+                $existing->load('mosaic.project');
+                if ($this->identity($existing,$userId) !== $identity || (int)$existing->mosaic_id !== (int)$current->id
+                    || $existing->status !== 'completed' || ($existing->parameters['import_state'] ?? null) !== 'verified'
+                    || ($existing->parameters['manifest_sha256'] ?? null) !== $records['manifest']['sha256']) $this->fail('ID remoto ya registrado o pendiente; no se sobrescribe.');
+                return $existing;
+            }
+            if (AnalysisJob::query()->where('mosaic_id',$current->id)->whereIn('status',['queued','processing'])->exists()) $this->fail('Existe un trabajo local activo o incierto; requiere reconciliación manual.');
+            $job = AnalysisJob::create(['uuid'=>(string)Str::uuid(),'mosaic_id'=>$current->id,
+                'analysis_type'=>ForestVisionAnalysisService::TYPE,'status'=>'processing',
+                'parameters'=>['pipeline_version'=>ForestVisionAnalysisService::VERSION,'mode'=>'VISION_ONLY',
+                    'submission_state'=>'accepted','remote_state'=>'SUCCEEDED','remote_stage'=>'COMPLETED',
+                    'import_state'=>'pending_verification','project_uuid'=>$current->project->uuid,'mosaic_uuid'=>$current->uuid,
+                    'input_object_key'=>$current->object_key,'remote_runtime'=>$runtime,'remote_release'=>$release,
+                    'recovered_from_r2'=>true,'recovered_by'=>$userId,'progress_known'=>false], 'heartbeat_at'=>now()]);
+            $job->forest_vision_remote_job_id = $remote; $job->save();
+            return $this->persist($job,$userId,$identity,$records,$summary,$prefix,'r2_published_manifest');
+        });
+        $result['local_uuid']=$job->uuid; $result['committed']=true; return $result;
+    }
+
+    private function assertRecoveryMosaic(Mosaic $m, int $userId): void
+    {
+        if (!$m->project || (int)$m->project->user_id !== $userId || $m->status !== 'ready'
+            || !Str::isUuid((string)$m->project->uuid) || !Str::isUuid((string)$m->uuid)
+            || $m->object_key !== "projects/{$m->project->uuid}/mosaics/{$m->uuid}/original/orthomosaic.tif") $this->fail('Mosaico no autorizado o no listo.');
+    }
+
+    private function prefix(array $i): string
+    {
+        return "projects/{$i['project_uuid']}/mosaics/{$i['mosaic_uuid']}/analyses/{$i['job_id']}/sigmad-v31/";
+    }
+
+    private function verifyFiles(array $identity, ?array $api): array
+    {
+        $prefix = $this->prefix($identity);
         $disk = Storage::disk('r2');
         $manifestFile = $this->read($disk, $prefix.'manifest.json', self::MANIFEST_LIMIT, true, $api['manifest.json'] ?? null);
         $manifest = $this->json($manifestFile['raw'], 'manifiesto');
@@ -59,17 +120,22 @@ final class ForestVisionManifestService
         $manifestEntries = $this->descriptors($manifest['artifacts'], $prefix, false);
         $records = [];
         foreach (self::TYPES as $name => $type) {
-            if ($api[$name] !== $manifestEntries[$name]) $this->fail('API y manifiesto discrepan en '.$name.'.');
+            if ($api !== null && $api[$name] !== $manifestEntries[$name]) $this->fail('API y manifiesto discrepan en '.$name.'.');
             $isMap = $name === 'inventory.geojson';
-            $file = $this->read($disk, $api[$name]['object_key'], $isMap ? self::JSON_LIMIT : self::FILE_LIMIT, $isMap, $api[$name]);
-            if ($isMap) $this->checkGeoJson($file['raw'], $count);
-            $records[$type] = $api[$name];
+            $entry = $manifestEntries[$name];
+            $file = $this->read($disk, $entry['object_key'], $isMap ? self::JSON_LIMIT : self::FILE_LIMIT, false, $entry, $isMap ? $count : null);
+            $records[$type] = $entry;
             unset($file);
         }
         $records['manifest'] = ['name'=>'manifest.json','object_key'=>$prefix.'manifest.json',
             'size_bytes'=>$manifestFile['size_bytes'],'sha256'=>$manifestFile['sha256'],'content_type'=>'application/json'];
+        return [$records,$summary];
+    }
+
+    private function persist(AnalysisJob $job, int $userId, array $identity, array $records, array $summary, string $prefix, string $source): AnalysisJob
+    {
         // No network or storage calls under DB locks. Revalidate identity and state at commit.
-        return DB::transaction(function () use ($job, $userId, $identity, $records, $summary, $prefix) {
+        return DB::transaction(function () use ($job, $userId, $identity, $records, $summary, $prefix, $source) {
             $locked = AnalysisJob::query()->lockForUpdate()->findOrFail($job->id);
             $locked->load('mosaic.project');
             if ($this->identity($locked, $userId) !== $identity) $this->fail('Identidad local cambió durante la verificación.');
@@ -84,11 +150,12 @@ final class ForestVisionManifestService
                     'object_key'=>$a['object_key'],'filename'=>$a['name'],'mime_type'=>$a['content_type'],
                     'size_bytes'=>$a['size_bytes'],'checksum_sha256'=>$a['sha256'],
                     'metadata'=>['pipeline_version'=>ForestVisionAnalysisService::VERSION,'remote_job_id'=>$identity['job_id'],
-                        'verified'=>true,'verification'=>'sha256_size_identity','schema_version'=>'1.0'],
+                        'verified'=>true,'verification'=>'sha256_size_identity','verification_source'=>$source,'schema_version'=>'1.0'],
                 ]);
             }
             $p['import_state'] = 'verified';
             $p['manifest_schema_version'] = '1.0';
+            $p['verification_source'] = $source;
             $p['manifest_sha256'] = $records['manifest']['sha256'];
             $p['imported_at'] = now()->toIso8601String();
             $locked->parameters = $p;
@@ -142,11 +209,12 @@ final class ForestVisionManifestService
         return $out;
     }
 
-    private function read($disk, string $key, int $limit, bool $collect, ?array $expected): array
+    private function read($disk, string $key, int $limit, bool $collect, ?array $expected, ?int $geoCount = null): array
     {
         if ($expected !== null && $expected['size_bytes'] > $limit) $this->fail('Artefacto excede límite de verificación local.');
-        $stream = null;
+        $stream = null; $temp = null;
         try {
+            if ($geoCount !== null) { $temp = tmpfile(); if (!is_resource($temp)) $this->fail('Sin espacio temporal para verificar GeoJSON.'); }
             $stream = $disk->readStream($key);
             if (!is_resource($stream)) $this->fail('No se pudo leer artefacto de R2.');
             $hash = hash_init('sha256'); $size = 0; $raw = '';
@@ -157,14 +225,16 @@ final class ForestVisionManifestService
                 if ($size > $limit || ($expected !== null && $size > $expected['size_bytes'])) $this->fail('Tamaño de artefacto incompatible.');
                 hash_update($hash, $chunk);
                 if ($collect) $raw .= $chunk;
+                if (is_resource($temp) && fwrite($temp,$chunk) !== strlen($chunk)) $this->fail('Escritura temporal incompleta.');
             }
             $sha = hash_final($hash);
             if ($size < 1 || ($expected !== null && ($size !== $expected['size_bytes'] || !hash_equals($expected['sha256'], $sha))))
                 $this->fail('Tamaño o SHA-256 de artefacto no coincide.');
+            if (is_resource($temp)) { if (!rewind($temp)) $this->fail('No se pudo releer GeoJSON.'); $this->checkGeoJson($temp,$geoCount); }
             return ['size_bytes'=>$size,'sha256'=>$sha,'raw'=>$raw];
         } catch (ForestVisionException $e) { throw $e; }
         catch (\Throwable $e) { $this->fail('No se pudo verificar un artefacto en R2.'); }
-        finally { if (is_resource($stream)) fclose($stream); }
+        finally { if (is_resource($stream)) fclose($stream); if (is_resource($temp)) fclose($temp); }
     }
 
     private function json(string $raw, string $kind): array
@@ -175,14 +245,11 @@ final class ForestVisionManifestService
         return $data;
     }
 
-    private function checkGeoJson(string $raw, int $count): void
+    private function checkGeoJson($stream, int $count): void
     {
-        $data = $this->json($raw, 'GeoJSON');
-        if (($data['type'] ?? null) !== 'FeatureCollection' || !is_array($data['features'] ?? null)
-            || !array_is_list($data['features']) || count($data['features']) !== $count || isset($data['crs']))
-            $this->fail('GeoJSON no coincide con el resumen o contiene CRS explícito no previsto.');
         $ids = [];
-        foreach ($data['features'] as $f) {
+        $seen = (new ForestVisionGeoJsonReader($stream))->eachFeature(function (array $f) use (&$ids,$count) {
+            if (count($ids) >= $count) $this->fail('Conteo GeoJSON incompatible.');
             $g = $f['geometry'] ?? null;
             $id = $f['properties']['operational_id'] ?? null;
             if (($f['type'] ?? null) !== 'Feature' || !is_array($g) || !in_array($g['type'] ?? null, ['Polygon','MultiPolygon'], true)
@@ -201,7 +268,8 @@ final class ForestVisionManifestService
                     }
                 }
             }
-        }
+        });
+        if ($seen !== $count) $this->fail('GeoJSON no coincide con el resumen.');
         // Structural check only; not a GEOS topological validity test or geospatial accuracy assessment.
     }
 
