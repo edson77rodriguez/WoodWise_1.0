@@ -7,7 +7,7 @@ namespace App\Services\ForestVision;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 
-/** Read-only V3.1 client. No submission or database writes in phase 09B. */
+/** V3.1 HTTP client. POST is never retried automatically. */
 final class ForestVisionClient
 {
     public function health(): array
@@ -37,6 +37,58 @@ final class ForestVisionClient
         return $data;
     }
 
+    public function startJob(string $projectUuid, string $mosaicUuid, string $objectKey): array
+    {
+        if (!\Illuminate\Support\Str::isUuid($projectUuid) || !\Illuminate\Support\Str::isUuid($mosaicUuid)
+            || $objectKey !== "projects/{$projectUuid}/mosaics/{$mosaicUuid}/original/orthomosaic.tif") {
+            throw new ForestVisionException('Identidad o ruta R2 inválida.');
+        }
+        $url = $this->baseUrl().'/forest/v31/jobs';
+        $request = $this->request(true);
+        // After sending a POST, any unconfirmed outcome is ambiguous. Never retry it.
+        try {
+            $response = $request->post($url, [
+                'project_uuid' => $projectUuid, 'mosaic_uuid' => $mosaicUuid,
+                'object_key' => $objectKey, 'mode' => 'VISION_ONLY',
+            ]);
+        } catch (\Throwable $e) {
+            throw new ForestVisionSubmissionException('No se confirmó la recepción remota. No reenviar.', false);
+        }
+        $status = $response->status();
+        if (in_array($status, [401, 403, 422, 429], true)) {
+            throw new ForestVisionSubmissionException("Solicitud rechazada (HTTP {$status}).", true);
+        }
+        $data = $response->json();
+        if ($status !== 202 || !is_array($data) || !self::validRemoteId($data['job_id'] ?? null)
+            || ($data['state'] ?? null) !== 'QUEUED' || ($data['mode'] ?? null) !== 'VISION_ONLY') {
+            throw new ForestVisionSubmissionException('Confirmación remota inválida o incierta. No reenviar.', false);
+        }
+        return $data;
+    }
+
+    public static function validRemoteId(mixed $id): bool
+    {
+        // Opaque path-safe identifier; the current API issues 32 hexadecimal characters.
+        return is_string($id) && preg_match('/\A[A-Za-z0-9_-]{1,128}\z/D', $id) === 1;
+    }
+
+    public function jobStatus(string $remoteId, string $projectUuid, string $mosaicUuid): array
+    {
+        if (!self::validRemoteId($remoteId)) {
+            throw new ForestVisionException('Identificador remoto inválido.');
+        }
+        $data = $this->get('/forest/v31/jobs/'.$remoteId, true);
+        if (($data['job_id'] ?? null) !== $remoteId || ($data['project_uuid'] ?? null) !== $projectUuid
+            || ($data['mosaic_uuid'] ?? null) !== $mosaicUuid || ($data['mode'] ?? null) !== 'VISION_ONLY'
+            || !in_array($data['state'] ?? null, ['QUEUED','RUNNING','SUCCEEDED','FAILED'], true)
+            || !is_string($data['stage'] ?? null) || !preg_match('/\A[A-Z0-9_]{1,64}\z/D', $data['stage'])
+            || !is_string($data['runtime_version'] ?? null) || $data['runtime_version'] === ''
+            || !is_string($data['release_id'] ?? null) || $data['release_id'] === '') {
+            throw new ForestVisionException('Estado remoto incompatible con la identidad o contrato solicitado.');
+        }
+        return $data;
+    }
+
     private function baseUrl(): string
     {
         $url = rtrim(trim((string) config('forest_vision.url')), '/');
@@ -50,9 +102,8 @@ final class ForestVisionClient
         return $url;
     }
 
-    private function get(string $path, bool $authenticated): array
+    private function request(bool $authenticated): \Illuminate\Http\Client\PendingRequest
     {
-        $url = $this->baseUrl().$path;
         $timeout = (int) config('forest_vision.timeout', 30);
         $connect = (int) config('forest_vision.connect_timeout', 10);
         if ($timeout < 1 || $timeout > 60 || $connect < 1 || $connect > $timeout) {
@@ -65,13 +116,17 @@ final class ForestVisionClient
                 throw new ForestVisionException('Configure SIGMAD_AI_KEY sin espacios ni caracteres de control.');
             }
         }
+        $request = Http::acceptJson()->connectTimeout($connect)->timeout($timeout)
+            ->withOptions(['allow_redirects' => false]);
+        return $authenticated ? $request->withHeaders(['x-sigmad-ai-key' => $key]) : $request;
+    }
+
+    private function get(string $path, bool $authenticated): array
+    {
+        $url = $this->baseUrl().$path;
         // Only safe GET operations. At most one retry for connection errors or transient 502/503/504.
         for ($attempt = 1; $attempt <= 2; $attempt++) {
-            $request = Http::acceptJson()->connectTimeout($connect)->timeout($timeout)
-                ->withOptions(['allow_redirects' => false]);
-            if ($authenticated) {
-                $request = $request->withHeaders(['x-sigmad-ai-key' => $key]);
-            }
+            $request = $this->request($authenticated);
             try {
                 $response = $request->get($url);
             } catch (ConnectionException $e) {
