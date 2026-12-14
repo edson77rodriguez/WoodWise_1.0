@@ -89,6 +89,21 @@ final class ForestVisionClient
         return $data;
     }
 
+    /** The manifest service validates every object key and descriptor against R2. */
+    public function jobArtifacts(string $remoteId): array
+    {
+        if (!self::validRemoteId($remoteId)) {
+            throw new ForestVisionException('Identificador remoto inválido.');
+        }
+        $data = $this->get('/forest/v31/jobs/'.$remoteId.'/artifacts', true);
+        if (($data['job_id'] ?? null) !== $remoteId || ($data['state'] ?? null) !== 'SUCCEEDED'
+            || ($data['storage'] ?? null) !== 'R2' || !is_string($data['manifest_object_key'] ?? null)
+            || !is_array($data['artifacts'] ?? null) || !array_is_list($data['artifacts'])) {
+            throw new ForestVisionException('Contrato de artefactos remoto incompatible.');
+        }
+        return $data;
+    }
+
     private function baseUrl(): string
     {
         $url = rtrim(trim((string) config('forest_vision.url')), '/');
