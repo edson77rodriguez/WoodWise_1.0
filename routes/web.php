@@ -240,7 +240,6 @@ Route::get('/analisis-uav/jobs/{analysisUuid}/v09u/estado',
     // SIGMAD Campo V0.10.0 — Auditoría científica.
 require __DIR__ . '/campo_auditoria.php';
 require __DIR__.'/sigmad_review_field_priority.php';
-require __DIR__ . '/forest_vision.php';
 });
 
 // =====================================================================
@@ -278,7 +277,6 @@ Route::prefix('T')->middleware(['auth', 'role:Tecnico'])->group(function () {
     // Exportar PDF de parcela
     Route::get('/parcelas/{id_parcela}/export-pdf', [TecnicoDashboardController::class, 'exportParcelaToPdf'])
         ->name('tecnico.parcela.pdf');
-        require __DIR__ . '/forest_vision.php';
 
 });
 
@@ -324,3 +322,4 @@ Route::prefix('P')->middleware(['auth', 'role:Productor'])->group(function () {
 require __DIR__ . '/campo.php';
 
 require __DIR__ . '/sawopt.php';
+        require __DIR__ . '/forest_vision.php';
