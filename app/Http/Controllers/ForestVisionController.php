@@ -11,6 +11,7 @@ use App\Services\ForestVision\ForestVisionClient;
 use App\Services\ForestVision\ForestVisionManifestService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -27,14 +28,44 @@ final class ForestVisionController extends Controller
             ->whereHas('mosaic.project', fn ($q) => $q->where('user_id', $owner));
         $counts = (clone $jobsQuery)->reorder()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
         $jobs = $jobsQuery->orderByDesc('id')->paginate(12);
-        $activeMosaicIds = AnalysisJob::query()->whereIn('mosaic_id', $mosaics->pluck('id'))
-            ->whereIn('status', ['queued', 'processing'])->distinct()->pluck('mosaic_id')->map(fn ($id) => (int) $id)->all();
+        // Keep the cross-version safety lock; distinguish its source for presentation only.
+        $activeJobs = AnalysisJob::query()->whereIn('mosaic_id', $mosaics->pluck('id'))
+            ->whereIn('status', ['queued', 'processing'])
+            ->orderByDesc('id')->get(['id','mosaic_id','analysis_type','status','parameters']);
+        $activeMosaicIds = $activeJobs->pluck('mosaic_id')->map(fn ($id) => (int) $id)->unique()->values()->all();
+        $activeByMosaic = $activeJobs->groupBy('mosaic_id')->map(fn ($rows) => $rows->map(fn ($job) => [
+            'id' => $job->id,
+            'version' => data_get($job->parameters, 'pipeline_version'),
+            'current' => $job->analysis_type === ForestVisionAnalysisService::TYPE
+                && data_get($job->parameters, 'pipeline_version') === ForestVisionAnalysisService::VERSION,
+            'status' => $job->status,
+        ])->values()->all());
         $probe = $request->session()->get('forest_vision_probe');
         // An old diagnostic is not proof of current availability. Never store the raw response or secrets.
         if (!is_array($probe) || ($probe['owner'] ?? null) !== $owner || ($probe['checked'] ?? 0) < time() - 120) $probe = null;
         $configured = filled(config('forest_vision.url')) && filled(config('forest_vision.key'));
         $enabled = config('forest_vision_web.allow_real_jobs') === true;
-        return view('forest-vision.index', compact('mosaics','jobs','counts','activeMosaicIds','probe','configured','enabled'));
+        return view('forest-vision.index', compact('mosaics','jobs','counts','activeMosaicIds','activeByMosaic','probe','configured','enabled'));
+    }
+
+    public function preview(Request $request, string $mosaicUuid)
+    {
+        $mosaic = Mosaic::query()->with('project')->where('uuid', $mosaicUuid)
+            ->where('status', 'ready')
+            ->whereHas('project', fn ($q) => $q->where('user_id', (int) $request->user()->id))
+            ->firstOrFail();
+        $key = (string) $mosaic->preview_object_key;
+        $prefix = "projects/{$mosaic->project->uuid}/mosaics/{$mosaic->uuid}/";
+        abort_unless(str_starts_with($key, $prefix)
+            && !preg_match('~(?:^|/)\.{1,2}(?:/|$)|[\x00-\x1f]~', $key) && !str_contains($key, chr(92))
+            && preg_match('~\.(?:png|jpe?g|webp)$~i', $key), 404);
+        try {
+            $url = Storage::disk('r2')->temporaryUrl($key, now()->addMinutes(5));
+        } catch (Throwable $e) {
+            $this->logFailure('preview', $e);
+            abort(404);
+        }
+        return redirect()->away($url, 302, ['Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer']);
     }
 
     public function connection(Request $request, ForestVisionClient $client)

@@ -278,6 +278,8 @@ Route::prefix('T')->middleware(['auth', 'role:Tecnico'])->group(function () {
     // Exportar PDF de parcela
     Route::get('/parcelas/{id_parcela}/export-pdf', [TecnicoDashboardController::class, 'exportParcelaToPdf'])
         ->name('tecnico.parcela.pdf');
+        require __DIR__ . '/forest_vision.php';
+
 });
 
 // =====================================================================
