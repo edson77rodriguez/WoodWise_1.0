@@ -55,10 +55,14 @@ class SigmadV4ReferenceBackgroundController extends Controller
             if (!is_string($tile) || preg_match('/\Awindow-0[1-8]\.png\z/', $tile) !== 1) {
                 return response()->json(['code'=>'INVALID_TILE','message'=>'Identificador de imagen inválido.'],400)->header('Cache-Control','private, no-store');
             }
-            return $this->tile($tile);
+            $format = $request->query('format');
+            if ($format !== null && $format !== 'base64') {
+                return response()->json(['code'=>'INVALID_FORMAT','message'=>'Formato de entrega inválido.'],400)->header('Cache-Control','private, no-store');
+            }
+            return $this->tile($tile, $format === 'base64');
         }
         if (!config('sigmad_v4.background_sha256')) return response()->json(['available'=>false,'message'=>'Fondo de referencia pendiente de publicación.'],200)->header('Cache-Control','private, no-store');
-        try { return response()->json(['available'=>true,'delivery'=>'manifest-query-v4']+$this->verifiedManifest())->header('Cache-Control','private, no-store'); }
+        try { return response()->json(['available'=>true,'delivery'=>'manifest-json-base64-v5']+$this->verifiedManifest())->header('Cache-Control','private, no-store'); }
         catch(Throwable $e) { return response()->json(['available'=>false,'message'=>'No se pudo verificar el fondo de referencia.'],502)->header('Cache-Control','private, no-store'); }
     }
     public function tileById(string $id)
@@ -66,7 +70,7 @@ class SigmadV4ReferenceBackgroundController extends Controller
         abort_unless(preg_match('/\A0[1-8]\z/',$id)===1,404);
         return $this->tile('window-'.$id.'.png');
     }
-    public function tile(string $name)
+    public function tile(string $name, bool $encoded = false)
     {
         abort_unless(preg_match('/\Awindow-0[1-8]\.png\z/',$name)===1,404);
         try {
@@ -76,7 +80,18 @@ class SigmadV4ReferenceBackgroundController extends Controller
                 $this->check(str_starts_with($raw,"\x89PNG\r\n\x1a\n"), 'INVALID_PNG');
                 $info=@getimagesizefromstring($raw);
                 $this->check(is_array($info) && $info[2]===IMAGETYPE_PNG && $info[0]===$t['width'] && $info[1]===$t['height'], 'INVALID_PNG_DIMENSIONS');
-                return response($raw,200,['Content-Type'=>'image/png','Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff','X-Sigmad-Image-SHA256'=>$t['sha256']]);
+                // JSON transport prevents image-specific transformations by intermediary servers.
+                // The browser reconstructs the exact original PNG, never a resampled copy.
+                if ($encoded) {
+                    return response()->json([
+                        'schema'=>'SIGMAD_V4_PNG_BASE64_1', 'name'=>$name,
+                        'encoding'=>'base64', 'mime'=>'image/png',
+                        'bytes'=>$t['bytes'], 'sha256'=>$t['sha256'],
+                        'width'=>$t['width'], 'height'=>$t['height'],
+                        'data'=>base64_encode($raw),
+                    ])->header('Cache-Control','private, no-store, no-transform')->header('X-Content-Type-Options','nosniff');
+                }
+                return response($raw,200,['Content-Type'=>'image/png','Cache-Control'=>'private, no-store, no-transform','X-Content-Type-Options'=>'nosniff','X-Sigmad-Image-SHA256'=>$t['sha256'],'X-Sigmad-Image-Bytes'=>(string)$t['bytes']]);
             }
         } catch(Throwable $e) {
             $known=['INVALID_MANIFEST','OBJECT_UNAVAILABLE','OBJECT_READ_FAILED','OBJECT_TOO_LARGE','SIZE_MISMATCH','SHA256_MISMATCH','INVALID_PNG','INVALID_PNG_DIMENSIONS'];

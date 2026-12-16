@@ -26,5 +26,5 @@
 @endsection
 @push('scripts')
 <script src="{{ asset('sigmad-campo-assets/vendor/ol.js') }}" defer></script>
-<script src="{{ asset('sigmad-v4-assets/studio.js') }}?v=4-bg-query" defer></script>
+<script src="{{ asset('sigmad-v4-assets/studio.js') }}?v=5-bg-base64" defer></script>
 @endpush

@@ -28,12 +28,21 @@ namespace {
     if($response->status!==200||$response->body!==$data||$response->headers['Content-Type']!=='image/png'||$response->headers['X-Sigmad-Image-SHA256']!==hash('sha256',$data))throw new \Exception('Invalid image response');
     echo "PASS: extensionless controller returns real PNG with checksum\n";
     $manifest=$class->manifest(new \Illuminate\Http\Request());
-    if($manifest->status!==200||$manifest->body['delivery']!=='manifest-query-v4'||count($manifest->body['tiles'])!==8)throw new \Exception('Manifest query mode missing');
+    if($manifest->status!==200||$manifest->body['delivery']!=='manifest-json-base64-v5'||count($manifest->body['tiles'])!==8)throw new \Exception('Manifest query mode missing');
     for($i=1;$i<=8;$i++){
         $name=sprintf('window-%02d.png',$i);
         $response=$class->manifest(new \Illuminate\Http\Request(['tile'=>$name]));
         if($response->status!==200||$response->body!==$data||$response->headers['Content-Type']!=='image/png'||$response->headers['X-Sigmad-Image-SHA256']!==hash('sha256',$data))throw new \Exception('Invalid query image response');
     }
+    for($i=1;$i<=8;$i++){
+        $name=sprintf('window-%02d.png',$i);
+        $response=$class->manifest(new \Illuminate\Http\Request(['tile'=>$name,'format'=>'base64']));
+        $d=$response->body;
+        if($response->status!==200||$response->headers['Content-Type']!=='application/json'||$d['schema']!=='SIGMAD_V4_PNG_BASE64_1'||$d['name']!==$name||$d['bytes']!==strlen($data)||$d['sha256']!==hash('sha256',$data)||base64_decode($d['data'],true)!==$data||$d['width']!==2||$d['height']!==3)throw new \Exception('Invalid Base64 image');
+    }
+    $response=$class->manifest(new \Illuminate\Http\Request(['tile'=>'window-01.png','format'=>['base64']]));
+    if($response->status!==400||$response->body['code']!=='INVALID_FORMAT')throw new \Exception('Invalid format accepted');
+    echo "PASS: all 8 PNGs transported as exact Base64 JSON and format validated\n";
     foreach(['../private.png','window-09.png',['window-01.png'],''] as $invalid){
         $response=$class->manifest(new \Illuminate\Http\Request(['tile'=>$invalid]));
         if($response->status!==400||$response->body['code']!=='INVALID_TILE')throw new \Exception('Invalid query accepted');
@@ -43,6 +52,7 @@ namespace {
     $response=$class->tileById('01'); if($response->status!==502||$response->body['code']!=='SIZE_MISMATCH')throw new \Exception('Invalid diagnostic');
     echo "PASS: image corruption returns controlled 502 diagnostic\n";
     $response=$class->manifest(new \Illuminate\Http\Request(['tile'=>'window-01.png'])); if($response->status!==502||$response->body['code']!=='SIZE_MISMATCH')throw new \Exception('Invalid query diagnostic');
+    $response=$class->manifest(new \Illuminate\Http\Request(['tile'=>'window-01.png','format'=>'base64'])); if($response->status!==502||$response->body['code']!=='SIZE_MISMATCH')throw new \Exception('Invalid Base64 corruption diagnostic');
     try{$read->invoke($class,'window-01.png',hash('sha256',$data),100,strlen($data));throw new \LogicException('Tampering accepted');}catch(\RuntimeException $e){}
     $m['tiles'][0]['name']='../private.png';$update();
     try{$method->invoke($class);throw new \LogicException('Traversal accepted');}catch(\RuntimeException $e){}

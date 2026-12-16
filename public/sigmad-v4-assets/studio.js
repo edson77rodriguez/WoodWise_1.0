@@ -23,26 +23,30 @@ function initMap(){if(map)return true;if(!window.ol){$('map-status').textContent
 function fit(){if(!map)return;let extent=window.ol.extent.createEmpty();for(const f of files){if(layers[f].getVisible()&&layers[f].getSource().getFeatures().length)window.ol.extent.extend(extent,layers[f].getSource().getExtent());}if(!window.ol.extent.isEmpty(extent))map.getView().fit(extent,{padding:[45,45,45,45],maxZoom:25,duration:250});}
 async function loadLayer(f,g){if(!map||g!==reviewGeneration||loaded.has(f)||!reviewId)return;const id=reviewId;const data=await req('/review/'+id+'/artifact/'+f);if(g!==reviewGeneration)return;if(data.type!=='FeatureCollection'||!Array.isArray(data.features))throw Error('GeoJSON no válido.');const features=new window.ol.format.GeoJSON().readFeatures(data,{dataProjection:'EPSG:4326',featureProjection:map.getView().getProjection()});layers[f].getSource().clear();layers[f].getSource().addFeatures(features);loaded.add(f);}
 async function openReview(id){const g=++reviewGeneration;reviewId=id;loaded.clear();$('map-status').textContent='Verificando manifiesto…';$('downloads').replaceChildren();$('properties').replaceChildren();$('selection').textContent='Selecciona una geometría.';['a','b','c'].forEach(k=>$('count-'+k).textContent='—');$('models').textContent='Validación de campo pendiente.';$('raster').textContent='Fondo no asociado';const ok=initMap();if(ok){clearBackground();files.forEach(f=>layers[f].getSource().clear());}try{const m=await req('/review/'+id+'/manifest');if(g!==reviewGeneration)return;const a=new Map(m.artifacts.map(x=>[x.name,x]));files.forEach((f,i)=>$('count-'+['a','b','c'][i]).textContent=a.get(f).feature_count);$('models').textContent='SAM: '+(m.model_status?.sam_status||'—')+' · DINO: '+(m.model_status?.dino_status||'—')+' · Sin calibración de confianza.';for(const x of m.artifacts){const link=document.createElement('a');link.href=base+'/review/'+id+'/artifact/'+x.name;link.download=x.name;link.textContent=x.name; $('downloads').append(link);}if(!ok)return;for(const c of root.querySelectorAll('[data-layer]')){const f=c.dataset.layer;layers[f].setVisible(c.checked);if(c.checked)await loadLayer(f,g);}if(g!==reviewGeneration)return;fit();$('map-status').textContent='Manifiesto y capas visibles verificados. Las demás capas se descargan al activarlas.';if(id==='reference'){await loadReferenceBackground(g);}else if(window.ol.source.GeoTIFF&&window.ol.layer.WebGLTile){try{const c=await req('/review/'+id+'/cog');if(g!==reviewGeneration)return;if(c.available){const src=new window.ol.source.GeoTIFF({sources:[{url:c.url}],convertToRGB:true});raster=new window.ol.layer.WebGLTile({source:src});map.getLayers().insertAt(0,raster);$('raster').textContent='COG solicitado · verificar carga';src.on('change',()=>{if(g!==reviewGeneration)return;const st=src.getState();if(st==='ready')$('raster').textContent='COG disponible';if(st==='error')$('raster').textContent='COG no pudo cargarse';});}}catch{$('raster').textContent='COG no disponible';}}}catch(e){if(g===reviewGeneration){$('map-status').textContent=e.message;reviewId=null;}}}
-// Fetch through the same authenticated route that already serves the manifest.
+// Transport as JSON, then verify the exact PNG bytes before decoding.
 async function verifiedBackground(t){
-    const id=/^window-(0[1-8])\.png$/.exec(t.name)?.[1];
-    if(!id)throw Error('Identificador inválido');
+    if(!/^window-0[1-8]\.png$/.test(t.name)||!Number.isSafeInteger(t.bytes)||t.bytes<1||t.bytes>8*1024*1024||!/^([a-f0-9]{64})$/.test(t.sha256))throw Error('Metadatos de imagen inválidos');
     const endpoint=new URL(base+'/reference-background',location.href);
-    endpoint.searchParams.set('tile',t.name);
+    endpoint.searchParams.set('tile',t.name);endpoint.searchParams.set('format','base64');
     if(endpoint.origin!==location.origin)throw Error('Ruta de imagen fuera del origen');
-    const ctl=new AbortController(), timeout=setTimeout(()=>ctl.abort(),45000);
+    const ctl=new AbortController(), timeout=setTimeout(()=>ctl.abort(),60000);
     try{
-        const res=await fetch(endpoint.href,{credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'image/png, application/json'},signal:ctl.signal});
+        const res=await fetch(endpoint.href,{credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json'},signal:ctl.signal});
         const type=(res.headers.get('Content-Type')||'').split(';')[0].trim().toLowerCase();
         if(!res.ok){let code='';if(type==='application/json'){try{code=(await res.json()).code||'';}catch{}}throw Error('HTTP '+res.status+(code?' · '+code:''));}
-        if(type!=='image/png')throw Error('Tipo recibido: '+(type||'sin Content-Type'));
-        const raw=await res.arrayBuffer();
-        if(raw.byteLength!==t.bytes)throw Error('Tamaño incorrecto');
-        const sig=new Uint8Array(raw,0,Math.min(8,raw.byteLength));
-        if(sig.length!==8||![137,80,78,71,13,10,26,10].every((v,i)=>sig[i]===v))throw Error('Firma PNG inválida');
-        if(globalThis.crypto?.subtle){const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',raw)),v=>v.toString(16).padStart(2,'0')).join('');if(hash!==t.sha256)throw Error('SHA-256 incorrecto');}
-        else if(res.headers.get('X-Sigmad-Image-SHA256')!==t.sha256)throw Error('Hash del servidor no coincide');
-        return {url:URL.createObjectURL(new Blob([raw],{type:'image/png'})),endpoint:endpoint.href};
+        if(type!=='application/json')throw Error('Se esperaba JSON; recibido '+(type||'sin Content-Type'));
+        let d;try{d=await res.json();}catch{throw Error('Respuesta JSON de imagen inválida');}
+        if(d.schema!=='SIGMAD_V4_PNG_BASE64_1'||d.name!==t.name||d.encoding!=='base64'||d.mime!=='image/png'||d.bytes!==t.bytes||d.sha256!==t.sha256||d.width!==t.width||d.height!==t.height)throw Error('Metadatos de respuesta no coinciden con manifiesto');
+        const expectedLength=4*Math.ceil(t.bytes/3);
+        if(typeof d.data!=='string'||d.data.length!==expectedLength)throw Error('Longitud Base64: esperada '+expectedLength+', recibida '+(typeof d.data==='string'?d.data.length:'inválida'));
+        let decoded;try{decoded=atob(d.data);}catch{throw Error('Base64 inválido');}
+        if(decoded.length!==t.bytes)throw Error('Bytes PNG: esperados '+t.bytes+', recibidos '+decoded.length);
+        const raw=Uint8Array.from(decoded,c=>c.charCodeAt(0));
+        if(raw.length<8||![137,80,78,71,13,10,26,10].every((v,i)=>raw[i]===v))throw Error('Firma PNG inválida');
+        if(!globalThis.crypto?.subtle)throw Error('Se requiere HTTPS con Web Crypto para verificar la imagen');
+        const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',raw)),v=>v.toString(16).padStart(2,'0')).join('');
+        if(hash!==t.sha256)throw Error('SHA-256 incorrecto después de decodificar');
+        return {url:URL.createObjectURL(new Blob([raw],{type:'image/png'})),dataUrl:'data:image/png;base64,'+d.data};
     }catch(e){if(e.name==='AbortError')throw Error('Tiempo de descarga agotado');throw e;}finally{clearTimeout(timeout);}
 }
 function checkImage(url,t){return new Promise((resolve,reject)=>{const img=new Image();let timer=setTimeout(()=>finish(false,'Tiempo de decodificación agotado'),15000);function finish(ok,reason){clearTimeout(timer);img.onload=img.onerror=null;ok?resolve():reject(Error(reason));}img.onload=()=>finish(img.naturalWidth===t.width&&img.naturalHeight===t.height,'Dimensiones PNG incorrectas');img.onerror=()=>finish(false,'El navegador no pudo decodificar la imagen');img.src=url;});}
@@ -51,7 +55,7 @@ async function loadReferenceBackground(g){
         $('raster').textContent='Verificando ortomosaico de referencia…';
         const m=await req('/reference-background');if(g!==reviewGeneration)return;
         if(!m.available){$('raster').textContent=m.message||'Fondo pendiente';return;}
-        if(m.delivery!=='manifest-query-v4')throw Error('Controlador anterior activo. Actualiza el controlador V4 y verifica OPcache.');
+        if(m.delivery!=='manifest-json-base64-v5')throw Error('Controlador anterior activo. Actualiza el controlador V5 y verifica OPcache.');
         if(m.crs!=='EPSG:3857'||m.scope!=='DEVELOPMENT_WINDOWS_ONLY'||!Array.isArray(m.tiles)||m.tiles.length!==8)throw Error('Fondo incompatible');
         if(!window.ol.source.ImageStatic||!window.ol.layer.Image)throw Error('OpenLayers sin soporte de imagen estática');
         let ok=0;const errors=new Map(),total=m.tiles.length;
@@ -63,8 +67,9 @@ async function loadReferenceBackground(g){
                 const v=await verifiedBackground(t);u=v.url;
                 if(g!==reviewGeneration){URL.revokeObjectURL(u);return;}
                 let imageUrl=u;
-                try{await checkImage(u,t);}catch(e){ // CSP may block blob URLs; same-origin fallback.
-                    await checkImage(v.endpoint,t);URL.revokeObjectURL(u);u=null;imageUrl=v.endpoint;
+                try{await checkImage(u,t);}catch(e){ // Use the same verified bytes, never the unverified binary HTTP response.
+                    try{await checkImage(v.dataUrl,t);}catch{throw Error("PNG verificado pero no decodificado; comprueba CSP img-src para blob: o data: y la consola");}
+                    URL.revokeObjectURL(u);u=null;imageUrl=v.dataUrl;
                 }
                 if(g!==reviewGeneration){if(u)URL.revokeObjectURL(u);return;}
                 const src=new window.ol.source.ImageStatic({url:imageUrl,projection:m.crs,imageExtent:t.extent,interpolate:false});
