@@ -1942,6 +1942,11 @@ public function tilingPreview(
                 if (!$retry && in_array($current->status, ['uploading', 'inspecting', 'processing'], true)) {
                     throw new \RuntimeException('El mosaico se está subiendo o procesando. No es seguro eliminarlo.');
                 }
+                // SIGMAD V4: conserva entradas y resultados científicos independientes.
+                if (\Illuminate\Support\Facades\Schema::hasTable('sigmad_v4_runs')
+                    && DB::table('sigmad_v4_runs')->where('mosaic_id', $current->id)->exists()) {
+                    throw new \RuntimeException('Existen ejecuciones SIGMAD V4 asociadas. La eliminación requiere conciliación científica manual.');
+                }
                 if ($current->analysisJobs()->whereIn('status', [
                     'queued', 'processing', 'pending', 'running', 'starting', 'in_progress'
                 ])->exists()) {

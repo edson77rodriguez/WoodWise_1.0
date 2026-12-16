@@ -323,3 +323,4 @@ require __DIR__ . '/campo.php';
 
 require __DIR__ . '/sawopt.php';
         require __DIR__ . '/forest_vision.php';
+require __DIR__ . '/sigmad_v4.php';
