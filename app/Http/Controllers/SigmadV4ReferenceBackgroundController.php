@@ -2,6 +2,7 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Http\Request;
 use RuntimeException;
 use Throwable;
 
@@ -45,10 +46,19 @@ class SigmadV4ReferenceBackgroundController extends Controller
         }
         return $m;
     }
-    public function manifest()
+    public function manifest(Request $request)
     {
+        // Deliver images through the very same authenticated path as the manifest.
+        // Never accept an arbitrary object key or a filesystem path.
+        $tile = $request->query('tile');
+        if ($tile !== null) {
+            if (!is_string($tile) || preg_match('/\Awindow-0[1-8]\.png\z/', $tile) !== 1) {
+                return response()->json(['code'=>'INVALID_TILE','message'=>'Identificador de imagen inválido.'],400)->header('Cache-Control','private, no-store');
+            }
+            return $this->tile($tile);
+        }
         if (!config('sigmad_v4.background_sha256')) return response()->json(['available'=>false,'message'=>'Fondo de referencia pendiente de publicación.'],200)->header('Cache-Control','private, no-store');
-        try { return response()->json(['available'=>true]+$this->verifiedManifest())->header('Cache-Control','private, no-store'); }
+        try { return response()->json(['available'=>true,'delivery'=>'manifest-query-v4']+$this->verifiedManifest())->header('Cache-Control','private, no-store'); }
         catch(Throwable $e) { return response()->json(['available'=>false,'message'=>'No se pudo verificar el fondo de referencia.'],502)->header('Cache-Control','private, no-store'); }
     }
     public function tileById(string $id)

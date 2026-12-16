@@ -2,6 +2,9 @@
 namespace Illuminate\Support\Facades {
     class Storage { public static function disk($name) {return new class { public function readStream($key) {global $objects; if (!isset($objects[$key])) return false; $s=fopen('php://temp','w+'); fwrite($s,$objects[$key]); rewind($s); return $s;}};}}
 }
+namespace Illuminate\Http {
+    class Request {public function __construct(private array $query=[]){ } public function query($key){return $this->query[$key]??null;}}
+}
 namespace App\Http\Controllers { class Controller {} }
 namespace {
     class FakeResponse {public function __construct(public $body=null,public $status=200,public $headers=[]){ } public function json($data,$status=200){return new self($data,$status,['Content-Type'=>'application/json']);} public function header($k,$v){$this->headers[$k]=$v;return $this;}}
@@ -24,9 +27,22 @@ namespace {
     $response=$class->tileById('01');
     if($response->status!==200||$response->body!==$data||$response->headers['Content-Type']!=='image/png'||$response->headers['X-Sigmad-Image-SHA256']!==hash('sha256',$data))throw new \Exception('Invalid image response');
     echo "PASS: extensionless controller returns real PNG with checksum\n";
+    $manifest=$class->manifest(new \Illuminate\Http\Request());
+    if($manifest->status!==200||$manifest->body['delivery']!=='manifest-query-v4'||count($manifest->body['tiles'])!==8)throw new \Exception('Manifest query mode missing');
+    for($i=1;$i<=8;$i++){
+        $name=sprintf('window-%02d.png',$i);
+        $response=$class->manifest(new \Illuminate\Http\Request(['tile'=>$name]));
+        if($response->status!==200||$response->body!==$data||$response->headers['Content-Type']!=='image/png'||$response->headers['X-Sigmad-Image-SHA256']!==hash('sha256',$data))throw new \Exception('Invalid query image response');
+    }
+    foreach(['../private.png','window-09.png',['window-01.png'],''] as $invalid){
+        $response=$class->manifest(new \Illuminate\Http\Request(['tile'=>$invalid]));
+        if($response->status!==400||$response->body['code']!=='INVALID_TILE')throw new \Exception('Invalid query accepted');
+    }
+    echo "PASS: manifest query returns all 8 PNGs and rejects invalid parameters\n";
     $objects[$prefix.'window-01.png']='tampered';
     $response=$class->tileById('01'); if($response->status!==502||$response->body['code']!=='SIZE_MISMATCH')throw new \Exception('Invalid diagnostic');
     echo "PASS: image corruption returns controlled 502 diagnostic\n";
+    $response=$class->manifest(new \Illuminate\Http\Request(['tile'=>'window-01.png'])); if($response->status!==502||$response->body['code']!=='SIZE_MISMATCH')throw new \Exception('Invalid query diagnostic');
     try{$read->invoke($class,'window-01.png',hash('sha256',$data),100,strlen($data));throw new \LogicException('Tampering accepted');}catch(\RuntimeException $e){}
     $m['tiles'][0]['name']='../private.png';$update();
     try{$method->invoke($class);throw new \LogicException('Traversal accepted');}catch(\RuntimeException $e){}
