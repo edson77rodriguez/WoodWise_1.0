@@ -14,7 +14,7 @@
             <p class="sv4-help">GeoTIFF RGB de 8 bits, EPSG:32614, 1–4 cm, hasta 4 GiB. El servidor verifica el perfil y las regiones reservadas.</p>
             <label for="sv4-sam">Contextos SAM (0–12)</label><input type="number" min="0" max="12" value="3" id="sv4-sam" required><label class="sv4-check"><input type="checkbox" id="sv4-dino" checked> Evidencia visual DINOv2</label>
             <button class="sv4-primary" type="submit" id="sv4-start">Solicitar análisis</button></form>
-            <hr><div class="sv4-eyebrow">02 / EJECUCIONES</div><h2>Historial reciente</h2><select id="sv4-history"><option value="">Seleccionar trabajo…</option>@foreach($runs as $r)<option value="{{ $r['id'] }}">{{ $r['name'] }} · {{ $r['state'] }} · {{ substr($r['id'],0,8) }}</option>@endforeach</select><button type="button" id="sv4-resume">Consultar trabajo</button><button type="button" id="sv4-reference">Abrir evidencia de referencia</button><p class="sv4-help">Referencia de desarrollo: sin nuevas inferencias ni asociación automática a un mosaico.</p>
+            <hr><div class="sv4-eyebrow">02 / EJECUCIONES</div><h2>Historial reciente</h2><select id="sv4-history"><option value="">Seleccionar trabajo…</option>@foreach($runs as $r)<option value="{{ $r['id'] }}">{{ $r['name'] }} · {{ $r['state'] }} · {{ substr($r['id'],0,8) }}</option>@endforeach</select><button type="button" id="sv4-resume">Consultar trabajo</button><button type="button" id="sv4-reference">Abrir evidencia de referencia</button><p class="sv4-help">Referencia de desarrollo: imágenes de las ventanas procesadas, cuando estén publicadas. Sin nuevas inferencias.</p>
         </aside>
         <section class="sv4-panel sv4-monitor"><div class="sv4-eyebrow">03 / SUPERVISIÓN</div><h2 id="sv4-state">Sin trabajo seleccionado</h2><p id="sv4-stage">Selecciona un ortomosaico o recupera un resultado.</p><code id="sv4-id">—</code><div class="sv4-track" aria-hidden="true"><span id="sv4-track"></span></div><p class="sv4-help">Indicador de etapas, no porcentaje de inferencia.</p><div class="sv4-actions"><button id="sv4-refresh" type="button" disabled>Actualizar</button><button id="sv4-retry" type="button" hidden>Reenviar mismo ID</button></div><p id="sv4-message" role="status" aria-live="polite"></p><div class="sv4-kpis"><div><span>Candidatos</span><strong id="sv4-count-a">—</strong></div><div><span>Propuestas</span><strong id="sv4-count-b">—</strong></div><div><span>Avanzadas</span><strong id="sv4-count-c">—</strong></div></div><p class="sv4-help" id="sv4-models">La validación de campo permanece pendiente.</p></section>
     </section>
@@ -26,5 +26,5 @@
 @endsection
 @push('scripts')
 <script src="{{ asset('sigmad-campo-assets/vendor/ol.js') }}" defer></script>
-<script src="{{ asset('sigmad-v4-assets/studio.js') }}?v=1" defer></script>
+<script src="{{ asset('sigmad-v4-assets/studio.js') }}?v=2" defer></script>
 @endpush

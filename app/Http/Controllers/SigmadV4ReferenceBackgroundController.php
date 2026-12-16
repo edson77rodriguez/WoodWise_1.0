@@ -1,0 +1,66 @@
+<?php
+namespace App\Http\Controllers;
+
+use Illuminate\Support\Facades\Storage;
+use RuntimeException;
+use Throwable;
+
+/** Immutable, read-only imagery for the frozen development reference. */
+class SigmadV4ReferenceBackgroundController extends Controller
+{
+    private const JOB = 'fd16eb1abdba48ceb09475c549445250';
+    private const PREFIX = 'analyses/'.self::JOB.'/sigmad-v4-review/reference-background-v1/';
+    private const SOURCE = '03f9722f33d88a31c24cdec15aeb26e0b4dccbfbffb8e8273aba276f976ae8bb';
+    private const REPORT = '3e3de2d82ee0343abe15f65b78a2b81a8194499d42f2231c7c5ee7555085f680';
+    private function check(bool $ok): void { if (!$ok) throw new RuntimeException('Invalid background integrity or identity'); }
+    private function readVerified(string $name, string $sha, int $limit, ?int $size=null): string
+    {
+        $this->check(preg_match('/\A[a-f0-9]{64}\z/', $sha)===1);
+        $stream=Storage::disk(config('sigmad_v4.disk'))->readStream(self::PREFIX.$name);
+        $this->check(is_resource($stream));
+        $raw='';
+        try {
+            while (!feof($stream)) {
+                $chunk=fread($stream, 262144);
+                $this->check($chunk!==false && ($chunk!=='' || feof($stream)));
+                $raw.=$chunk; $this->check(strlen($raw)<=$limit);
+            }
+        } finally { fclose($stream); }
+        $this->check(($size===null || strlen($raw)===$size) && hash_equals($sha,hash('sha256',$raw)));
+        return $raw;
+    }
+    private function verifiedManifest(): array
+    {
+        $sha=(string)config('sigmad_v4.background_sha256');
+        $m=json_decode($this->readVerified('manifest.json',$sha,65536),true,32,JSON_THROW_ON_ERROR);
+        $this->check(is_array($m) && ($m['schema']??null)==='SIGMAD_V4_REFERENCE_BACKGROUND_1' && ($m['job_id']??null)===self::JOB && ($m['release_id']??null)===config('sigmad_v4.release_id') && ($m['reference_sha256']??null)===config('sigmad_v4.reference_sha256') && ($m['source_sha256']??null)===self::SOURCE && ($m['report_sha256']??null)===self::REPORT && ($m['crs']??null)==='EPSG:3857' && ($m['scope']??null)==='DEVELOPMENT_WINDOWS_ONLY' && is_array($m['tiles']??null) && count($m['tiles'])===8);
+        $seen=[];
+        foreach ($m['tiles'] as $t) {
+            $n=$t['name']??''; $e=$t['extent']??null;
+            $this->check(is_string($n) && preg_match('/\Awindow-0[1-8]\.png\z/',$n)===1 && !isset($seen[$n]) && is_array($e) && array_is_list($e) && count($e)===4 && is_int($t['bytes']??null) && $t['bytes']>0 && $t['bytes']<=8*1024*1024 && is_string($t['sha256']??null) && preg_match('/\A[a-f0-9]{64}\z/',$t['sha256'])===1);
+            foreach ($e as $v) $this->check((is_int($v)||is_float($v)) && is_finite((float)$v) && abs($v)<20037509);
+            $this->check($e[2]>$e[0] && $e[3]>$e[1]); $seen[$n]=true;
+            foreach (['width','height'] as $k) $this->check(is_int($t[$k]??null) && $t[$k]>0 && $t[$k]<=2048);
+        }
+        return $m;
+    }
+    public function manifest()
+    {
+        if (!config('sigmad_v4.background_sha256')) return response()->json(['available'=>false,'message'=>'Fondo de referencia pendiente de publicación.'],200)->header('Cache-Control','private, no-store');
+        try { return response()->json(['available'=>true]+$this->verifiedManifest())->header('Cache-Control','private, no-store'); }
+        catch(Throwable $e) { return response()->json(['available'=>false,'message'=>'No se pudo verificar el fondo de referencia.'],502)->header('Cache-Control','private, no-store'); }
+    }
+    public function tile(string $name)
+    {
+        abort_unless(preg_match('/\Awindow-0[1-8]\.png\z/',$name)===1,404);
+        try {
+            $m=$this->verifiedManifest();
+            foreach ($m['tiles'] as $t) if ($t['name']===$name) {
+                $raw=$this->readVerified($name,$t['sha256'],8*1024*1024,$t['bytes']);
+                $this->check(str_starts_with($raw,"\x89PNG\r\n\x1a\n"));
+                return response($raw,200,['Content-Type'=>'image/png','Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);
+            }
+        } catch(Throwable $e) { return response()->json(['message'=>'Imagen no disponible o integridad incorrecta.'],502); }
+        abort(404);
+    }
+}
