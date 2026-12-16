@@ -2632,12 +2632,31 @@ public function mapPreview(
             );
         }
 
+        // B07 Raster Fix: optional same-origin JSON transport, preserving the legacy binary route.
+        if ($request->query('format') === 'json') {
+            if ($expectedBytes > 8 * 1024 * 1024) {
+                return response()->json(['message' => 'Preview demasiado grande para el transporte JSON.'], 413);
+            }
+            return response()->json([
+                'status' => 'ok',
+                'mime' => $mime,
+                'size_bytes' => $expectedBytes,
+                'sha256' => hash('sha256', $contents),
+                'width' => (int) $imageInfo[0],
+                'height' => (int) $imageInfo[1],
+                'data_base64' => base64_encode($contents),
+            ])->header('Cache-Control', 'private, no-store, no-transform')
+                ->header('X-Content-Type-Options', 'nosniff');
+        }
+
         return response($contents, 200, [
             'Content-Type' => $mime,
             'Content-Disposition' => 'inline',
             'Cache-Control' => 'private, no-store, no-transform',
             'X-Content-Type-Options' => 'nosniff',
             'X-SIGMAD-Preview-Delivery' => 'verified-buffered',
+            'X-SIGMAD-Preview-SHA256' => hash('sha256', $contents),
+            'X-SIGMAD-Preview-Bytes' => (string) $expectedBytes,
         ]);
 
     } catch (\Throwable $e) {

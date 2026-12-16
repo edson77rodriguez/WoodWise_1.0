@@ -2533,6 +2533,7 @@
                 </div>
                 <div class="layer-switch">
                   <div class="toolbar-caption">Capas cartográficas</div>
+                  <div id="raster-status" role="status" aria-live="polite" style="font-size:10px;color:#d6efe3;line-height:1.4;max-width:270px;margin:0 4px 5px">Comprobando fondo RGB…</div>
                   <div class="tool-group">
                     @if(($cogAvailable ?? false) || $previewAvailable)
                         <button id="toggle-preview" class="map-tool active" type="button" aria-pressed="true">
@@ -3323,142 +3324,149 @@
 
     let orthomosaicVisible = true;
     let currentRasterOpacity = Number(els.previewOpacity?.value || 100) / 100;
-
-    const previewLayer = previewAvailable
-        ? new ol.layer.Image({
-            source: new ol.source.ImageStatic({
-                url: previewUrl,
-                imageExtent: mapBounds,
-                projection: mapProjection,
-                interpolate: true,
-            }),
-            opacity: currentRasterOpacity,
-            visible: orthomosaicVisible,
-            zIndex: 0,
-        })
-        : null;
-
-    let cogLayer = null;
-    let cogSource = null;
-    let cogReady = false;
-    let cogFailed = false;
+    let previewReady = false, previewFailed = false, previewDisplayUrl = null;
+    let previewError = '', cogError = '';
+    let cogLayer = null, cogSource = null, cogReady = false, cogFailed = false;
+    const rasterStatus = document.getElementById('raster-status');
+    const previewLayer = previewAvailable ? new ol.layer.Image({
+        opacity: currentRasterOpacity, visible: false, zIndex: 0,
+    }) : null;
 
     function syncRasterLayers() {
         if (cogLayer) {
             cogLayer.setOpacity(currentRasterOpacity);
             cogLayer.setVisible(orthomosaicVisible && !cogFailed);
         }
-
         if (previewLayer) {
             previewLayer.setOpacity(currentRasterOpacity);
-            previewLayer.setVisible(
-                orthomosaicVisible
-                && (!cogReady || cogFailed)
-            );
+            // Keep RGB underneath the COG at full opacity, even after metadata/tiles arrive.
+            // At reduced opacity avoid blending the two copies of the same raster.
+            previewLayer.setVisible(orthomosaicVisible && previewReady &&
+                (!cogReady || cogFailed || currentRasterOpacity === 1));
+        }
+        if (!rasterStatus) return;
+        if (!orthomosaicVisible) rasterStatus.textContent = 'Fondo RGB oculto';
+        else if (cogReady && !cogFailed) rasterStatus.textContent = 'COG · teselas recibidas';
+        else if (previewReady) rasterStatus.textContent = cogFailed ? 'RGB · vista previa de respaldo' : 'RGB · vista previa';
+        else if ((!previewAvailable || previewFailed) && (!cogAvailable || cogFailed))
+            rasterStatus.textContent = 'Sin fondo RGB · revise vista previa / COG';
+        else rasterStatus.textContent = 'Cargando fondo RGB…';
+        rasterStatus.title = [previewError, cogError].filter(Boolean).join(' | ');
+    }
+
+    async function fetchPreviewBlob() {
+        const url = new URL(previewUrl, window.location.href);
+        url.searchParams.set('format', 'json');
+        try {
+            const response = await fetch(url, {credentials:'same-origin', cache:'no-store',
+                headers:{Accept:'application/json'}, signal:AbortSignal.timeout(25000)});
+            if (!response.ok) throw Error('Preview JSON HTTP ' + response.status);
+            const p = await response.json();
+            if (p.status !== 'ok' || !['image/jpeg','image/png','image/webp'].includes(p.mime)
+                || !Number.isInteger(p.size_bytes) || p.size_bytes < 1 || p.size_bytes > 8*1024*1024
+                || typeof p.data_base64 !== 'string' || p.data_base64.length !== 4*Math.ceil(p.size_bytes/3)
+                || !/^[a-f0-9]{64}$/.test(p.sha256)) throw Error('Contrato RGB JSON inválido');
+            const bytes = Uint8Array.from(atob(p.data_base64), c => c.charCodeAt(0));
+            if (bytes.length !== p.size_bytes) throw Error('Longitud RGB incorrecta');
+            if (globalThis.crypto?.subtle) {
+                const digest = await crypto.subtle.digest('SHA-256', bytes);
+                const actual = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2,'0')).join('');
+                if (actual !== p.sha256) throw Error('SHA-256 de transporte incorrecto');
+            }
+            return new Blob([bytes], {type:p.mime});
+        } catch (error) {
+            console.warn('Transporte JSON no disponible; intentando ruta binaria RGB:', error.message);
+            const response = await fetch(previewUrl, {credentials:'same-origin',cache:'no-store',
+                headers:{Accept:'image/png,image/jpeg,image/webp'}, signal:AbortSignal.timeout(25000)});
+            if (!response.ok) throw Error('Preview binario HTTP ' + response.status);
+            const blob = await response.blob();
+            if (!['image/jpeg','image/png','image/webp'].includes(blob.type) || !blob.size || blob.size > 20*1024*1024)
+                throw Error('Respuesta de vista previa no es una imagen válida');
+            const expectedSize = response.headers.get('X-SIGMAD-Preview-Bytes');
+            const expectedHash = response.headers.get('X-SIGMAD-Preview-SHA256');
+            if (expectedSize !== null && Number(expectedSize) !== blob.size) throw Error('Longitud RGB binaria incorrecta');
+            if (expectedHash && globalThis.crypto?.subtle) {
+                const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+                const actual = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2,'0')).join('');
+                if (actual !== expectedHash) throw Error('SHA-256 RGB binario incorrecto');
+            }
+            return blob;
         }
     }
 
-    async function initializeCogLayer() {
-        if (!cogAvailable || !cogUrlEndpoint) {
-            syncRasterLayers();
-            return;
-        }
-
+    async function initializePreviewLayer() {
+        if (!previewLayer) { syncRasterLayers(); return; }
+        let objectUrl = null;
         try {
-            if (
-                typeof GeoTIFF === 'undefined'
-                || !ol?.source?.GeoTIFF
-                || !ol?.layer?.WebGLTile
-            ) {
-                throw new Error(
-                    'GeoTIFF/OpenLayers WebGLTile no está disponible en el navegador.'
-                );
-            }
-
-            const response = await fetch(cogUrlEndpoint, {
-                headers: {
-                    'Accept': 'application/json',
-                },
-                credentials: 'same-origin',
-                cache: 'no-store',
+            objectUrl = URL.createObjectURL(await fetchPreviewBlob());
+            const img = new Image();
+            img.src = objectUrl;
+            await img.decode();
+            if (!img.naturalWidth || !img.naturalHeight) throw Error('Imagen RGB vacía');
+            const source = new ol.source.ImageStatic({url:objectUrl, imageExtent:mapBounds,
+                projection:mapProjection, interpolate:true});
+            source.on('imageloaderror', () => {
+                previewReady = false; previewFailed = true; previewError = 'OpenLayers no pudo dibujar el RGB';
+                syncRasterLayers();
             });
-
-            if (!response.ok) {
-                throw new Error(
-                    `No fue posible obtener URL COG (HTTP ${response.status}).`
-                );
-            }
-
-            const payload = await response.json();
-
-            if (
-                payload?.status !== 'ok'
-                || payload?.available !== true
-                || !payload?.url
-            ) {
-                throw new Error('Laravel no devolvió una URL COG válida.');
-            }
-
-            cogSource = new ol.source.GeoTIFF({
-                sources: [
-                    {
-                        url: payload.url,
-                    },
-                ],
-                projection: mapProjection,
-                convertToRGB: 'auto',
-                normalize: true,
-                interpolate: true,
-                wrapX: false,
-                transition: 120,
-            });
-
-            cogLayer = new ol.layer.WebGLTile({
-                source: cogSource,
-                opacity: currentRasterOpacity,
-                visible: orthomosaicVisible,
-                zIndex: 1,
-                preload: 0,
-            });
-
-            map.addLayer(cogLayer);
-
-            cogSource.on('change', () => {
-                const state = cogSource.getState();
-
-                if (state === 'ready') {
-                    cogReady = true;
-                    cogFailed = false;
-                    syncRasterLayers();
-
-                    console.info('COG web listo:', {
-                        crs: payload.crs,
-                        width: payload.width,
-                        height: payload.height,
-                        overviews: payload.overviews,
-                        expires_at: payload.expires_at,
-                    });
-                } else if (state === 'error') {
-                    cogReady = false;
-                    cogFailed = true;
-                    syncRasterLayers();
-                    console.error(
-                        'GeoTIFFSource entró en estado error. Se mantiene el preview como fallback.'
-                    );
-                }
-            });
-
+            previewDisplayUrl = objectUrl;
+            previewReady = true;
+            previewLayer.setSource(source);
             syncRasterLayers();
+            console.info('SIGMAD RGB decodificado:', img.naturalWidth, img.naturalHeight);
         } catch (error) {
-            cogReady = false;
-            cogFailed = true;
+            if (objectUrl) URL.revokeObjectURL(objectUrl);
+            previewReady = false; previewFailed = true; previewError = error.message;
+            console.warn('SIGMAD preview:', error.message);
             syncRasterLayers();
-
-            console.error(
-                'No fue posible inicializar el COG. Se usará el preview como fallback.',
-                error
-            );
         }
+    }
+    window.addEventListener('pagehide', event => {
+        if (!event.persisted && previewDisplayUrl) URL.revokeObjectURL(previewDisplayUrl);
+    });
+
+    async function initializeCogLayer() {
+        if (!cogAvailable || !cogUrlEndpoint) { syncRasterLayers(); return; }
+        let watchdog = null;
+        function fail(message) {
+            clearTimeout(watchdog);
+            cogReady = false; cogFailed = true; cogError = message;
+            syncRasterLayers();
+        }
+        try {
+            // OpenLayers bundles its GeoTIFF reader; a separate global GeoTIFF is not required.
+            if (!ol?.source?.GeoTIFF || !ol?.layer?.WebGLTile)
+                throw Error('GeoTIFF/WebGLTile no disponible');
+            const response = await fetch(cogUrlEndpoint, {
+                headers:{Accept:'application/json'}, credentials:'same-origin', cache:'no-store',
+                signal:AbortSignal.timeout(20000),
+            });
+            if (!response.ok) throw Error('URL COG HTTP ' + response.status);
+            const payload = await response.json();
+            if (payload?.status !== 'ok' || payload?.available !== true || !payload?.url)
+                throw Error('URL COG no disponible');
+            cogSource = new ol.source.GeoTIFF({sources:[{url:payload.url}],
+                projection:mapProjection, convertToRGB:'auto', normalize:true,
+                interpolate:true, wrapX:false, transition:120});
+            cogSource.on('change', () => {
+                if (cogSource.getState() === 'error') fail('COG: error de fuente');
+                // Metadata ready is NOT proof that any RGB tile has arrived.
+            });
+            cogSource.on('tileloadend', () => {
+                clearTimeout(watchdog); cogReady = true; cogFailed = false; cogError = '';
+                syncRasterLayers();
+            });
+            cogSource.on('tileloaderror', () => fail('COG: error de tesela (posible CORS, WebGL o URL)'));
+            cogLayer = new ol.layer.WebGLTile({source:cogSource, opacity:currentRasterOpacity,
+                visible:orthomosaicVisible, zIndex:1, preload:0});
+            cogLayer.on('error', () => fail('COG: error de capa'));
+            watchdog = setTimeout(() => {
+                if (!cogReady && orthomosaicVisible) fail('COG: sin teselas recibidas en 25 s');
+            }, 25000);
+            map.addLayer(cogLayer);
+            if (cogSource.getState() === 'error') fail('COG: error de fuente');
+            syncRasterLayers();
+        } catch (error) { fail(error.message); console.warn('SIGMAD COG:', error.message); }
     }
 
     const vectorSource = new ol.source.Vector();
@@ -4917,7 +4925,7 @@
             if (!Number.isFinite(height) || height < 100 || width * height > 14_000_000) {
                 throw new Error('El tamaño de imagen excede el límite seguro del navegador. Prueba una resolución menor.');
             }
-            if (!cogReady && !previewAvailable) {
+            if ((!cogReady || cogFailed) && !previewReady) {
                 throw new Error('Todavía no está disponible el ortomosaico COG ni una vista previa exportable.');
             }
             const extent = area === 'full' ? mapBounds
@@ -4945,7 +4953,7 @@
                 } else {
                     layers.push(new ol.layer.Image({
                         source: new ol.source.ImageStatic({
-                            url: previewUrl, imageExtent: mapBounds,
+                            url: previewDisplayUrl, imageExtent: mapBounds,
                             projection: mapProjection, crossOrigin: 'anonymous',
                             interpolate: true,
                         }),
@@ -5036,6 +5044,7 @@
 
     updateViewStatus();
     requestAnimationFrame(() => map.updateSize());
+    initializePreviewLayer();
     initializeCogLayer();
     loadGeoJson();
 })();
