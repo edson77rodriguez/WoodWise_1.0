@@ -51,6 +51,14 @@ namespace {
     echo "PASS: file allowlist\n";
     try { $service->reviewManifest($job,$sha,'mosaic'); throw new \LogicException('Wrong mode accepted'); } catch (\RuntimeException $e) { if(!str_contains($e->getMessage(),'Unexpected review manifest')) throw $e; }
     echo "PASS: development/new mosaic separation\n";
+    $opJob=str_repeat('d',32); $opPrefix="analyses/$opJob/sigmad-v4-operational/"; $exposure=str_repeat('e',64);
+    $op=$m; $op['schema_version']='SIGMAD_V4_R2_OPERATIONAL_1'; $op['job_id']=$opJob; $op['mode']='OPERATIONAL_FULL'; $op['scope']='OPERATIONAL_REVIEW_ONLY'; $op['mosaic_id']=$service::OP_MOSAIC; $op['source_sha256']=$service::OP_SOURCE; $op['operational_engine_sha256']=$service::OP_ENGINE; $op['exposure_sha256']=$exposure; $op['benchmark_eligible']=false; $op['holdout_footprint_intersects']=true; $op['statistics']=['reserved_geometry_exports'=>5,'automatic_inventory_mutations'=>0,'accepted_geometries'=>0];
+    foreach($op['artifacts'] as &$entry) { $objects[$opPrefix.$entry['name']]=$objects[$entry['object_key']]; $entry['object_key']=$opPrefix.$entry['name']; } unset($entry);
+    $objects[$opPrefix.'manifest.json']=json_encode($op); $opSha=hash('sha256',$objects[$opPrefix.'manifest.json']);
+    $opReview=$service->reviewManifest($opJob,$opSha,$service::OP_MOSAIC,'OPERATIONAL_FULL',$exposure);
+    if($opReview['benchmark_eligible']!==false || count($opReview['artifacts'])!==6) throw new \RuntimeException('Operational manifest failed');
+    try { $service->reviewManifest($opJob,$opSha,$service::OP_MOSAIC,'OPERATIONAL_FULL',str_repeat('0',64)); throw new \LogicException('Wrong exposure accepted'); } catch (\RuntimeException $e) { if(!str_contains($e->getMessage(),'Invalid operational lineage')) throw $e; }
+    echo "PASS: operational manifest, exposure identity and distinct prefix\n";
     $objects[$prefix.'candidate_catalog.geojson'][0]='!';
     try { $service->verifyReference(); throw new \LogicException('Tampering not detected'); } catch (\RuntimeException $e) { if(!str_contains($e->getMessage(),'integrity failed')) throw $e; }
     echo "PASS: artifact tampering rejected\n";

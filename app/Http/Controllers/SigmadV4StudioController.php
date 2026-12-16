@@ -11,7 +11,7 @@ use Throwable;
 
 class SigmadV4StudioController extends Controller {
     private const DONE=['REVIEW_READY','REVIEW_READY_DEGRADED'];
-    private const TERMINAL=['REVIEW_READY','REVIEW_READY_DEGRADED','FAILED','PUBLISH_FAILED','INTERRUPTED','SOURCE_MISMATCH'];
+    private const TERMINAL=['REVIEW_READY','REVIEW_READY_DEGRADED','FAILED','PUBLISH_FAILED','INTERRUPTED','SOURCE_MISMATCH','PREFLIGHT_REJECTED'];
     private const ACTIVE=['LOCAL_CREATED','SUBMISSION_UNCERTAIN','QUEUED','REGISTERING','SUBMITTING','PROCESSING','PUBLISHING'];
     private const SOURCE='03f9722f33d88a31c24cdec15aeb26e0b4dccbfbffb8e8273aba276f976ae8bb';
     private const FILES=['candidate_catalog.geojson','default_review.geojson','advanced_review.geojson','candidate_quality.json','review_groups.json','conflict_edges.json'];
@@ -40,24 +40,27 @@ class SigmadV4StudioController extends Controller {
         catch(Throwable $e) { return $this->json(['message'=>'Gateway no disponible o identidad incorrecta.'],503); }
     }
     public function create(Request $request) {
-        $v=$request->validate(['mosaic_uuid'=>'required|uuid','max_sam_contexts'=>'required|integer|min:0|max:12','enable_dino'=>'required|boolean']);
+        $v=$request->validate(['mosaic_uuid'=>'required|uuid','max_sam_contexts'=>'required|integer|min:0|max:12','enable_dino'=>'required|boolean','mode'=>'sometimes|in:NEW_MOSAIC,OPERATIONAL_FULL','acknowledge_holdout_exposure'=>'required_if:mode,OPERATIONAL_FULL|boolean']);
         $r=DB::transaction(function() use($v,$request) {
             $m=Mosaic::where('uuid',$v['mosaic_uuid'])->lockForUpdate()->firstOrFail(); $m->load('project');
+            $operational=($v['mode']??'NEW_MOSAIC')==='OPERATIONAL_FULL';
+            if($operational) abort_unless(($v['acknowledge_holdout_exposure']??false)===true && $m->uuid===SigmadV4Client::OP_MOSAIC && $m->project?->uuid===SigmadV4Client::OP_PROJECT && strtolower((string)$m->checksum_sha256)===SigmadV4Client::OP_SOURCE,422,'Modo operativo autorizado solo para el ortomosaico identificado y con aceptación expresa.');
             $reason=$this->reason($m);
             abort_if($reason !== null,422,$reason ?? '');
             $old=SigmadV4Run::where('mosaic_id',$m->id)->whereIn('state',self::ACTIVE)->latest()->first();
-            if($old) return $old; // Reuse persisted ID, never generate a duplicate active submission.
+            if($old) { abort_if(($old->payload['mode']??'NEW_MOSAIC')!==($v['mode']??'NEW_MOSAIC'),409,'Hay una ejecución activa de otro modo.'); return $old; } // Reuse persisted ID, never generate a duplicate active submission.
             // Block unresolved remote terminal errors rather than blindly creating another job.
             abort_if(SigmadV4Run::where('mosaic_id',$m->id)->whereIn('state',['FAILED','INTERRUPTED','PUBLISH_FAILED','SOURCE_MISMATCH'])->exists(),409,'Existe una ejecución que requiere conciliación manual.');
             $id=bin2hex(random_bytes(16));
             $payload=['request_id'=>$id,'project_uuid'=>$m->project->uuid,'mosaic_uuid'=>$m->uuid,'max_base_tiles'=>500,'max_adaptive_tiles'=>100,'max_sam_contexts'=>(int)$v['max_sam_contexts'],'enable_dino'=>(bool)$v['enable_dino']];
+            if($operational) $payload+=['mode'=>'OPERATIONAL_FULL','source_sha256'=>SigmadV4Client::OP_SOURCE,'acknowledge_holdout_exposure'=>true];
             return SigmadV4Run::create(['request_id'=>$id,'mosaic_id'=>$m->id,'actor_id'=>$request->user()->id,'source_sha256'=>strtolower($m->checksum_sha256),'payload'=>$payload,'state'=>'LOCAL_CREATED']);
         });
         return $this->json($this->present($r),201);
     }
     private function present(SigmadV4Run $r): array {
         $d=$r->snapshot ?? [];
-        return ['request_id'=>$r->request_id,'state'=>$r->state,'stage'=>$d['stage']??$r->state,'job_id'=>$d['job_id']??null,'statistics'=>$d['statistics']??null,'error_code'=>$d['error_code']??null,'publication'=>$d['publication']??null,'mosaic_name'=>$r->mosaic?->original_name,'scope'=>'REVIEW_ONLY','tree_count'=>null,'inventory_mutation_allowed'=>false];
+        return ['request_id'=>$r->request_id,'state'=>$r->state,'stage'=>$d['stage']??$r->state,'job_id'=>$d['job_id']??null,'statistics'=>$d['statistics']??null,'error_code'=>$d['error_code']??null,'publication'=>$d['publication']??null,'mosaic_name'=>$r->mosaic?->original_name,'scope'=>($r->payload['mode']??'NEW_MOSAIC')==='OPERATIONAL_FULL'?'OPERATIONAL_REVIEW_ONLY':'REVIEW_ONLY','tree_count'=>null,'inventory_mutation_allowed'=>false];
     }
     private function accept(SigmadV4Run $r,array $d): SigmadV4Run {
         $state=$d['state']??'';
@@ -68,8 +71,10 @@ class SigmadV4StudioController extends Controller {
         if ($reg!==null && (($reg['source_sha256']??null)!==$r->source_sha256 || ($reg['mosaic_id']??null)!==$r->payload['mosaic_uuid'] || ($reg['object_key']??null)!=='projects/'.$r->payload['project_uuid'].'/mosaics/'.$r->payload['mosaic_uuid'].'/original/orthomosaic.tif')) { $state='SOURCE_MISMATCH'; $d['error_code']='SOURCE_CHECKSUM_MISMATCH'; }
         if(in_array($state,self::DONE,true)) {
             $jid=$d['job_id']??''; $pub=$d['publication']??[];
-            if (!$reg || ($d['stage']??null)!=='COMPLETE' || !preg_match('/\A[a-f0-9]{32}\z/',$jid) || ($pub['manifest_object_key']??null)!=='analyses/'.$jid.'/sigmad-v4-review/manifest.json' || !preg_match('/\A[a-f0-9]{64}\z/',$pub['manifest_sha256']??'') || ($pub['artifact_count']??null)!==6) throw new RuntimeException('Invalid publication identity');
-            foreach(['reserved_geometry_exports','automatic_inventory_mutations','accepted_geometries'] as $k) if(($d['statistics'][$k]??null)!==0) throw new RuntimeException('Review safeguards failed');
+            $op=($r->payload['mode']??'NEW_MOSAIC')==='OPERATIONAL_FULL';
+            if($op && (($d['mode']??null)!=='OPERATIONAL_FULL' || ($d['benchmark_eligible']??null)!==false || ($d['holdout_footprint_intersects']??null)!==true || ($d['operational_engine_sha256']??null)!==SigmadV4Client::OP_ENGINE || !preg_match('/\A[a-f0-9]{64}\z/',$d['exposure_sha256']??''))) throw new RuntimeException('Operational lineage mismatch');
+            if (!$reg || ($d['stage']??null)!=='COMPLETE' || !preg_match('/\A[a-f0-9]{32}\z/',$jid) || ($pub['manifest_object_key']??null)!=='analyses/'.$jid.($op?'/sigmad-v4-operational/manifest.json':'/sigmad-v4-review/manifest.json') || !preg_match('/\A[a-f0-9]{64}\z/',$pub['manifest_sha256']??'') || ($pub['artifact_count']??null)!==6) throw new RuntimeException('Invalid publication identity');
+            foreach($op?['automatic_inventory_mutations','accepted_geometries']:['reserved_geometry_exports','automatic_inventory_mutations','accepted_geometries'] as $k) if(($d['statistics'][$k]??null)!==0) throw new RuntimeException('Review safeguards failed');
         }
         return DB::transaction(function() use($r,$state,$d) {
             $fresh=SigmadV4Run::whereKey($r->id)->lockForUpdate()->firstOrFail();
@@ -103,7 +108,7 @@ class SigmadV4StudioController extends Controller {
         if($rid==='reference') return $client->reviewManifest(config('sigmad_v4.reference_job'),config('sigmad_v4.reference_sha256'));
         $r=$this->find($rid); abort_unless(in_array($r->state,self::DONE,true),409,'La publicación no está lista.');
         $d=$r->snapshot;
-        return $client->reviewManifest($d['job_id'],$d['publication']['manifest_sha256'],$r->payload['mosaic_uuid']);
+        return $client->reviewManifest($d['job_id'],$d['publication']['manifest_sha256'],$r->payload['mosaic_uuid'],$r->payload['mode']??'NEW_MOSAIC',$d['exposure_sha256']??null);
     }
     public function manifest(string $rid,SigmadV4Client $client) {
         try { return $this->json($this->review($rid,$client)); }

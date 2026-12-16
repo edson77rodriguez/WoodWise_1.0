@@ -103,12 +103,43 @@ final class SigmadV4Client
         return $this->request('/jobs/'.$id);
     }
 
-    public function reviewManifest(string $job, string $sha, ?string $mosaic = null): array
+    public const OP_ENGINE = '8454fe6a18c1ba8856e2b8b332b22a064d32a956a8baffb0b3916c5161daa650';
+    public const OP_SOURCE = '773cc5757db672ff70b9b2a67d4f4b4b94380221c2c2a36735170beae1fd5db9';
+    public const OP_PROJECT = '0a6dfd55-1f50-4931-9cbc-bf8c43527c77';
+    public const OP_MOSAIC = '2ef2e624-e817-4c54-a494-ad119650ebca';
+
+    /** Reconcile ONLY the confirmed rejected preflight; no remote job was created. */
+    public function reconcileBlockedPreflight(): array
+    {
+        $id = 'db1efaa9e64045e1b62a5cbb1043fe24';
+        $h=$this->health();
+        $this->check(($h['operational_mode']??null)==='OPERATIONAL_FULL' && ($h['operational_allowed_mosaic']??null)===self::OP_MOSAIC,'Start the authorized operational gateway first.');
+        $remote = $this->job($id);
+        $this->check(($remote['request_id']??null)===$id && ($remote['release_id']??null)===config('sigmad_v4.release_id') && ($remote['state']??null)==='FAILED' && ($remote['stage']??null)==='R2_INPUT_VALIDATION' && ($remote['error_code']??null)==='INTEGRATION_STAGE_FAILED' && array_key_exists('job_id',$remote) && $remote['job_id']===null && !isset($remote['registered_input']) && !isset($remote['publication']), 'Not a confirmed pre-inference rejection; no changes.');
+        return \Illuminate\Support\Facades\DB::transaction(function() use($id,$remote) {
+            $r=\App\Models\SigmadV4Run::where('request_id',$id)->lockForUpdate()->firstOrFail();
+            $this->check($r->source_sha256===self::OP_SOURCE && ($r->payload['mosaic_uuid']??null)===self::OP_MOSAIC && ($r->payload['project_uuid']??null)===self::OP_PROJECT && ($remote['request']??null)==$r->payload,'Preflight identity mismatch');
+            if($r->state==='PREFLIGHT_REJECTED') return ['status'=>'ALREADY_RECONCILED','request_id'=>$id];
+            $snapshot=$r->snapshot??[];
+            $this->check($r->state==='FAILED' && ($snapshot['stage']??null)==='R2_INPUT_VALIDATION' && array_key_exists('job_id',$snapshot) && $snapshot['job_id']===null && !isset($snapshot['registered_input']) && !isset($snapshot['publication']),'Local state changed; no changes.');
+            $snapshot['reconciliation']=['original_state'=>'FAILED','reason'=>'CONFIRMED_PROTECTED_FOOTPRINT_PREFLIGHT_REJECTION','remote_state'=>$remote['state'],'no_remote_job'=>true,'reconciled_at'=>now()->toIso8601String()];
+            $r->update(['state'=>'PREFLIGHT_REJECTED','snapshot'=>$snapshot]);
+            return ['status'=>'PREFLIGHT_REJECTION_RECONCILED','request_id'=>$id,'record_preserved'=>true,'new_inferences'=>0];
+        });
+    }
+
+    public function reviewManifest(string $job, string $sha, ?string $mosaic = null, string $mode = 'NEW_MOSAIC', ?string $exposure = null): array
     {
         $this->check(preg_match('/\A[a-f0-9]{32}\z/', $job) === 1, 'Invalid job ID.');
-        $prefix = 'analyses/'.$job.'/sigmad-v4-review/';
+        $operational = $mode === 'OPERATIONAL_FULL';
+        $this->check(in_array($mode,['NEW_MOSAIC','OPERATIONAL_FULL'],true) && (!$operational || $mosaic===self::OP_MOSAIC),'Invalid review mode');
+        $prefix = 'analyses/'.$job.($operational ? '/sigmad-v4-operational/' : '/sigmad-v4-review/');
         $m = json_decode($this->readObject($prefix.'manifest.json', 1024*1024, null, $sha, true), true, 512, JSON_THROW_ON_ERROR);
-        $this->check(is_array($m) && ($m['schema_version'] ?? null) === 'SIGMAD_V4_R2_REVIEW_1' && ($m['job_id'] ?? null) === $job && ($m['release_id'] ?? null) === config('sigmad_v4.release_id') && ($m['release_manifest_sha256'] ?? null) === config('sigmad_v4.release_sha256') && ($m['mode'] ?? null) === ($mosaic === null ? 'DEVELOPMENT_SMOKE' : 'NEW_MOSAIC') && ($m['scope'] ?? null) === 'REVIEW_ONLY' && ($m['web_crs'] ?? null) === 'EPSG:4326' && in_array($m['state'] ?? null, ['REVIEW_READY','REVIEW_READY_DEGRADED'], true) && array_key_exists('tree_count', $m) && $m['tree_count'] === null, 'Unexpected review manifest.');
+        $this->check(is_array($m) && ($m['schema_version'] ?? null) === ($operational ? 'SIGMAD_V4_R2_OPERATIONAL_1' : 'SIGMAD_V4_R2_REVIEW_1') && ($m['job_id'] ?? null) === $job && ($m['release_id'] ?? null) === config('sigmad_v4.release_id') && ($m['release_manifest_sha256'] ?? null) === config('sigmad_v4.release_sha256') && ($m['mode'] ?? null) === ($mosaic === null ? 'DEVELOPMENT_SMOKE' : $mode) && ($m['scope'] ?? null) === ($operational ? 'OPERATIONAL_REVIEW_ONLY' : 'REVIEW_ONLY') && ($m['web_crs'] ?? null) === 'EPSG:4326' && in_array($m['state'] ?? null, ['REVIEW_READY','REVIEW_READY_DEGRADED'], true) && array_key_exists('tree_count', $m) && $m['tree_count'] === null, 'Unexpected review manifest.');
+        if ($operational) {
+            $this->check(($m['operational_engine_sha256']??null)===self::OP_ENGINE && ($m['source_sha256']??null)===self::OP_SOURCE && ($m['benchmark_eligible']??null)===false && ($m['holdout_footprint_intersects']??null)===true && is_string($exposure) && preg_match('/\A[a-f0-9]{64}\z/',$exposure)===1 && ($m['exposure_sha256']??null)===$exposure,'Invalid operational lineage');
+            foreach(['automatic_inventory_mutations','accepted_geometries'] as $k) $this->check(($m['statistics'][$k]??null)===0,'Operational review policy');
+        }
         if ($mosaic !== null) { $this->check(($m['mosaic_id'] ?? null) === $mosaic, 'Manifest mosaic mismatch.'); }
         foreach (['inventory_mutation_allowed','production_ready','benchmark_ready','confidence_calibrated'] as $flag) { $this->check(($m[$flag] ?? null) === false, 'Invalid review flag.'); }
         $this->check(is_array($m['artifacts'] ?? null) && count($m['artifacts']) === 6, 'Expected six artifacts.');

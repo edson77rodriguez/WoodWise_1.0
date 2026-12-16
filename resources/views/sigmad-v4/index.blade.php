@@ -18,6 +18,8 @@
                 <details open class="sv4-section"><summary><span class="sv4-eyebrow">01</span> Nuevo procesamiento</summary>
                     <form id="sv4-form"><label for="sv4-mosaic">Ortomosaico inspeccionado</label><select id="sv4-mosaic" required><option value="">Seleccionar…</option>@foreach($mosaics as $m)<option value="{{ $m['uuid'] }}" @disabled($m['reason'] !== null)>{{ $m['project'] }} · {{ $m['name'] }} @if($m['reason']) — {{ $m['reason'] }} @endif</option>@endforeach</select>
                         <p class="sv4-help">RGB 8 bits · EPSG:32614 · 1–4 cm · hasta 4 GiB. Validación espacial en servidor.</p>
+                        <label for="sv4-mode">Modo de procesamiento</label><select id="sv4-mode"><option value="NEW_MOSAIC">Científico protegido</option><option value="OPERATIONAL_FULL">Operativo completo (mosaico autorizado)</option></select>
+                        <div id="sv4-op-consent" hidden><p style="font-size:.85rem;color:#80541b">La zona toca dominios reservados. Excluir del benchmark ciego las unidades expuestas. No modifica el inventario.</p><label class="sv4-check"><input type="checkbox" id="sv4-op-ack"> Acepto el uso operativo y la exclusión científica.</label></div>
                         <label for="sv4-sam">Contextos SAM (0–12)</label><input type="number" min="0" max="12" value="3" id="sv4-sam" required><label class="sv4-check"><input type="checkbox" id="sv4-dino" checked> Evidencia visual DINOv2</label>
                         <button class="sv4-primary" type="submit" id="sv4-start">Solicitar análisis</button>
                     </form>
@@ -41,5 +43,5 @@
 @endsection
 @push('scripts')
 <script src="{{ asset('sigmad-campo-assets/vendor/ol.js') }}" defer></script>
-<script src="{{ asset('sigmad-v4-assets/studio.js') }}?v=13b-workspace-1" defer></script>
+<script src="{{ asset('sigmad-v4-assets/studio.js') }}?v=13c-operational-1" defer></script>
 @endpush
