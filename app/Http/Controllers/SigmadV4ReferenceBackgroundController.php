@@ -12,21 +12,22 @@ class SigmadV4ReferenceBackgroundController extends Controller
     private const PREFIX = 'analyses/'.self::JOB.'/sigmad-v4-review/reference-background-v1/';
     private const SOURCE = '03f9722f33d88a31c24cdec15aeb26e0b4dccbfbffb8e8273aba276f976ae8bb';
     private const REPORT = '3e3de2d82ee0343abe15f65b78a2b81a8194499d42f2231c7c5ee7555085f680';
-    private function check(bool $ok): void { if (!$ok) throw new RuntimeException('Invalid background integrity or identity'); }
+    private function check(bool $ok, string $code='INVALID_MANIFEST'): void { if (!$ok) throw new RuntimeException($code); }
     private function readVerified(string $name, string $sha, int $limit, ?int $size=null): string
     {
         $this->check(preg_match('/\A[a-f0-9]{64}\z/', $sha)===1);
         $stream=Storage::disk(config('sigmad_v4.disk'))->readStream(self::PREFIX.$name);
-        $this->check(is_resource($stream));
+        $this->check(is_resource($stream), 'OBJECT_UNAVAILABLE');
         $raw='';
         try {
             while (!feof($stream)) {
                 $chunk=fread($stream, 262144);
-                $this->check($chunk!==false && ($chunk!=='' || feof($stream)));
-                $raw.=$chunk; $this->check(strlen($raw)<=$limit);
+                $this->check($chunk!==false && ($chunk!=='' || feof($stream)), 'OBJECT_READ_FAILED');
+                $raw.=$chunk; $this->check(strlen($raw)<=$limit, 'OBJECT_TOO_LARGE');
             }
         } finally { fclose($stream); }
-        $this->check(($size===null || strlen($raw)===$size) && hash_equals($sha,hash('sha256',$raw)));
+        $this->check($size===null || strlen($raw)===$size, 'SIZE_MISMATCH');
+        $this->check(hash_equals($sha,hash('sha256',$raw)), 'SHA256_MISMATCH');
         return $raw;
     }
     private function verifiedManifest(): array
@@ -50,6 +51,11 @@ class SigmadV4ReferenceBackgroundController extends Controller
         try { return response()->json(['available'=>true]+$this->verifiedManifest())->header('Cache-Control','private, no-store'); }
         catch(Throwable $e) { return response()->json(['available'=>false,'message'=>'No se pudo verificar el fondo de referencia.'],502)->header('Cache-Control','private, no-store'); }
     }
+    public function tileById(string $id)
+    {
+        abort_unless(preg_match('/\A0[1-8]\z/',$id)===1,404);
+        return $this->tile('window-'.$id.'.png');
+    }
     public function tile(string $name)
     {
         abort_unless(preg_match('/\Awindow-0[1-8]\.png\z/',$name)===1,404);
@@ -57,10 +63,16 @@ class SigmadV4ReferenceBackgroundController extends Controller
             $m=$this->verifiedManifest();
             foreach ($m['tiles'] as $t) if ($t['name']===$name) {
                 $raw=$this->readVerified($name,$t['sha256'],8*1024*1024,$t['bytes']);
-                $this->check(str_starts_with($raw,"\x89PNG\r\n\x1a\n"));
-                return response($raw,200,['Content-Type'=>'image/png','Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);
+                $this->check(str_starts_with($raw,"\x89PNG\r\n\x1a\n"), 'INVALID_PNG');
+                $info=@getimagesizefromstring($raw);
+                $this->check(is_array($info) && $info[2]===IMAGETYPE_PNG && $info[0]===$t['width'] && $info[1]===$t['height'], 'INVALID_PNG_DIMENSIONS');
+                return response($raw,200,['Content-Type'=>'image/png','Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff','X-Sigmad-Image-SHA256'=>$t['sha256']]);
             }
-        } catch(Throwable $e) { return response()->json(['message'=>'Imagen no disponible o integridad incorrecta.'],502); }
+        } catch(Throwable $e) {
+            $known=['INVALID_MANIFEST','OBJECT_UNAVAILABLE','OBJECT_READ_FAILED','OBJECT_TOO_LARGE','SIZE_MISMATCH','SHA256_MISMATCH','INVALID_PNG','INVALID_PNG_DIMENSIONS'];
+            $code=in_array($e->getMessage(),$known,true)?$e->getMessage():'STORAGE_OR_RESPONSE_ERROR';
+            return response()->json(['message'=>'Imagen no disponible o integridad incorrecta.','code'=>$code],502)->header('Cache-Control','private, no-store');
+        }
         abort(404);
     }
 }

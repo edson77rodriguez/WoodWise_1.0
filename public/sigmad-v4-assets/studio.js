@@ -3,13 +3,13 @@ const $=id=>document.getElementById('sv4-'+id), root=document.getElementById('sv
 if(!root)return;
 const base=root.dataset.base.replace(/\/$/,'');const csrf=document.querySelector('meta[name="csrf-token"]').content;
 const done=new Set(['REVIEW_READY','REVIEW_READY_DEGRADED']), stop=new Set([...done,'FAILED','PUBLISH_FAILED','INTERRUPTED','SOURCE_MISMATCH','LOCAL_CREATED','SUBMISSION_UNCERTAIN']);
-let current=null,timer=null,generation=0,reviewGeneration=0,reviewId=null,map=null,raster=null,referenceLayers=[],layers={},loaded=new Set();
+let current=null,timer=null,generation=0,reviewGeneration=0,reviewId=null,map=null,raster=null,referenceLayers=[],referenceUrls=[],layers={},loaded=new Set();
 const files=['candidate_catalog.geojson','default_review.geojson','advanced_review.geojson'];
 const colors=['#f0b640','#21d1ba','#a78bfa'], fills=['rgba(240,182,64,.09)','rgba(33,209,186,.14)','rgba(167,139,250,.20)'];
 const labels={LOCAL_CREATED:'Solicitud guardada',SUBMISSION_UNCERTAIN:'Envío sin confirmar',QUEUED:'En cola',REGISTERING:'Validando ortomosaico',SUBMITTING:'Enviando al motor',PROCESSING:'Procesando',PUBLISHING:'Publicando evidencias',REVIEW_READY:'Revisión disponible',REVIEW_READY_DEGRADED:'Revisión disponible con limitaciones',FAILED:'Fallo de integración',PUBLISH_FAILED:'Fallo de publicación',INTERRUPTED:'Interrumpido',SOURCE_MISMATCH:'Origen no coincide'};
 async function req(path,body){const opt={credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json','X-CSRF-TOKEN':csrf}};if(body!==undefined){opt.method='POST';opt.headers['Content-Type']='application/json';opt.body=JSON.stringify(body);}const res=await fetch(base+path,opt);let data;try{data=await res.json();}catch{throw Error('Respuesta no JSON; verifica sesión y rutas.');}if(!res.ok){const err=Error(data.message||'HTTP '+res.status);err.data=data;throw err;}return data;}
 function msg(t){$('message').textContent=t||'';}
-function clearBackground(){if(map){for(const l of referenceLayers)map.removeLayer(l);if(raster)map.removeLayer(raster);}referenceLayers=[];raster=null;}
+function clearBackground(){if(map){for(const l of referenceLayers)map.removeLayer(l);if(raster)map.removeLayer(raster);}referenceLayers=[];for(const u of referenceUrls)URL.revokeObjectURL(u);referenceUrls=[];raster=null;}
 function clearReview(){reviewGeneration++;reviewId=null;loaded.clear();if(map){clearBackground();files.forEach(f=>layers[f].getSource().clear());}$('downloads').replaceChildren();$('properties').replaceChildren();$('selection').textContent='Selecciona una geometría.';$('raster').textContent='Fondo no asociado';$('map-status').textContent='Esperando resultados de la ejecución seleccionada.';['a','b','c'].forEach(k=>$('count-'+k).textContent='—');$('models').textContent='Validación de campo pendiente.';}
 function selectRun(id){clearTimeout(timer);clearReview();current=id;generation++;$('id').textContent=id;$('refresh').disabled=false;$('retry').hidden=true;return generation;}
 function render(d){$('state').textContent=labels[d.state]||d.state;$('stage').textContent=(d.mosaic_name?d.mosaic_name+' · ':'')+(d.stage||'');$('id').textContent=d.request_id||'Referencia';$('retry').hidden=!['LOCAL_CREATED','SUBMISSION_UNCERTAIN'].includes(d.state);let stages=['LOCAL_CREATED','QUEUED','REGISTERING','SUBMITTING','PROCESSING','PUBLISHING','REVIEW_READY'];let ix=stages.indexOf(d.state);$('track').style.width=(done.has(d.state)?100:ix<0?0:Math.round(ix/6*100))+'%';msg(d.message||d.error_code||'');}
@@ -23,23 +23,58 @@ function initMap(){if(map)return true;if(!window.ol){$('map-status').textContent
 function fit(){if(!map)return;let extent=window.ol.extent.createEmpty();for(const f of files){if(layers[f].getVisible()&&layers[f].getSource().getFeatures().length)window.ol.extent.extend(extent,layers[f].getSource().getExtent());}if(!window.ol.extent.isEmpty(extent))map.getView().fit(extent,{padding:[45,45,45,45],maxZoom:25,duration:250});}
 async function loadLayer(f,g){if(!map||g!==reviewGeneration||loaded.has(f)||!reviewId)return;const id=reviewId;const data=await req('/review/'+id+'/artifact/'+f);if(g!==reviewGeneration)return;if(data.type!=='FeatureCollection'||!Array.isArray(data.features))throw Error('GeoJSON no válido.');const features=new window.ol.format.GeoJSON().readFeatures(data,{dataProjection:'EPSG:4326',featureProjection:map.getView().getProjection()});layers[f].getSource().clear();layers[f].getSource().addFeatures(features);loaded.add(f);}
 async function openReview(id){const g=++reviewGeneration;reviewId=id;loaded.clear();$('map-status').textContent='Verificando manifiesto…';$('downloads').replaceChildren();$('properties').replaceChildren();$('selection').textContent='Selecciona una geometría.';['a','b','c'].forEach(k=>$('count-'+k).textContent='—');$('models').textContent='Validación de campo pendiente.';$('raster').textContent='Fondo no asociado';const ok=initMap();if(ok){clearBackground();files.forEach(f=>layers[f].getSource().clear());}try{const m=await req('/review/'+id+'/manifest');if(g!==reviewGeneration)return;const a=new Map(m.artifacts.map(x=>[x.name,x]));files.forEach((f,i)=>$('count-'+['a','b','c'][i]).textContent=a.get(f).feature_count);$('models').textContent='SAM: '+(m.model_status?.sam_status||'—')+' · DINO: '+(m.model_status?.dino_status||'—')+' · Sin calibración de confianza.';for(const x of m.artifacts){const link=document.createElement('a');link.href=base+'/review/'+id+'/artifact/'+x.name;link.download=x.name;link.textContent=x.name; $('downloads').append(link);}if(!ok)return;for(const c of root.querySelectorAll('[data-layer]')){const f=c.dataset.layer;layers[f].setVisible(c.checked);if(c.checked)await loadLayer(f,g);}if(g!==reviewGeneration)return;fit();$('map-status').textContent='Manifiesto y capas visibles verificados. Las demás capas se descargan al activarlas.';if(id==='reference'){await loadReferenceBackground(g);}else if(window.ol.source.GeoTIFF&&window.ol.layer.WebGLTile){try{const c=await req('/review/'+id+'/cog');if(g!==reviewGeneration)return;if(c.available){const src=new window.ol.source.GeoTIFF({sources:[{url:c.url}],convertToRGB:true});raster=new window.ol.layer.WebGLTile({source:src});map.getLayers().insertAt(0,raster);$('raster').textContent='COG solicitado · verificar carga';src.on('change',()=>{if(g!==reviewGeneration)return;const st=src.getState();if(st==='ready')$('raster').textContent='COG disponible';if(st==='error')$('raster').textContent='COG no pudo cargarse';});}}catch{$('raster').textContent='COG no disponible';}}}catch(e){if(g===reviewGeneration){$('map-status').textContent=e.message;reviewId=null;}}}
+// Fetch through the authenticated extensionless route; diagnose HTTP separately from image decoding.
+async function verifiedBackground(t){
+    const id=/^window-(0[1-8])\.png$/.exec(t.name)?.[1];
+    if(!id)throw Error('Identificador inválido');
+    const endpoint=new URL(base+'/reference-background/image/'+id,location.href);
+    if(endpoint.origin!==location.origin)throw Error('Ruta de imagen fuera del origen');
+    const ctl=new AbortController(), timeout=setTimeout(()=>ctl.abort(),45000);
+    try{
+        const res=await fetch(endpoint.href,{credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'image/png, application/json'},signal:ctl.signal});
+        const type=(res.headers.get('Content-Type')||'').split(';')[0].trim().toLowerCase();
+        if(!res.ok){let code='';if(type==='application/json'){try{code=(await res.json()).code||'';}catch{}}throw Error('HTTP '+res.status+(code?' · '+code:''));}
+        if(type!=='image/png')throw Error('Tipo recibido: '+(type||'sin Content-Type'));
+        const raw=await res.arrayBuffer();
+        if(raw.byteLength!==t.bytes)throw Error('Tamaño incorrecto');
+        const sig=new Uint8Array(raw,0,Math.min(8,raw.byteLength));
+        if(sig.length!==8||![137,80,78,71,13,10,26,10].every((v,i)=>sig[i]===v))throw Error('Firma PNG inválida');
+        if(globalThis.crypto?.subtle){const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',raw)),v=>v.toString(16).padStart(2,'0')).join('');if(hash!==t.sha256)throw Error('SHA-256 incorrecto');}
+        else if(res.headers.get('X-Sigmad-Image-SHA256')!==t.sha256)throw Error('Hash del servidor no coincide');
+        return {url:URL.createObjectURL(new Blob([raw],{type:'image/png'})),endpoint:endpoint.href};
+    }catch(e){if(e.name==='AbortError')throw Error('Tiempo de descarga agotado');throw e;}finally{clearTimeout(timeout);}
+}
+function checkImage(url,t){return new Promise((resolve,reject)=>{const img=new Image();let timer=setTimeout(()=>finish(false,'Tiempo de decodificación agotado'),15000);function finish(ok,reason){clearTimeout(timer);img.onload=img.onerror=null;ok?resolve():reject(Error(reason));}img.onload=()=>finish(img.naturalWidth===t.width&&img.naturalHeight===t.height,'Dimensiones PNG incorrectas');img.onerror=()=>finish(false,'El navegador no pudo decodificar la imagen');img.src=url;});}
 async function loadReferenceBackground(g){
     try{
-        $('raster').textContent='Cargando ortomosaico de referencia…';
+        $('raster').textContent='Verificando ortomosaico de referencia…';
         const m=await req('/reference-background');if(g!==reviewGeneration)return;
         if(!m.available){$('raster').textContent=m.message||'Fondo pendiente';return;}
         if(m.crs!=='EPSG:3857'||m.scope!=='DEVELOPMENT_WINDOWS_ONLY'||!Array.isArray(m.tiles)||m.tiles.length!==8)throw Error('Fondo incompatible');
         if(!window.ol.source.ImageStatic||!window.ol.layer.Image)throw Error('OpenLayers sin soporte de imagen estática');
-        let ok=0,fail=0;const total=m.tiles.length;
-        const update=()=>{if(g!==reviewGeneration)return;$('raster').textContent=fail?'Fondo parcial · '+ok+'/'+total+' · '+fail+' error(es)':ok===total?'Ortomosaico · 8 ventanas de desarrollo':'Cargando fondo · '+ok+'/'+total;};
+        let ok=0;const errors=new Map(),total=m.tiles.length;
+        const update=()=>{if(g!==reviewGeneration)return;const fail=errors.size;$('raster').textContent=fail?'Fondo · '+ok+'/'+total+' · '+fail+' error(es)':ok===total?'Ortomosaico · 8 ventanas verificadas':'Verificando fondo · '+ok+'/'+total;$('map-status').textContent=fail?Array.from(errors,([n,e])=>n+': '+e).join(' | '):ok===total?'Imágenes de desarrollo verificadas. Las zonas no procesadas permanecen vacías.':'Verificando imágenes del ortomosaico…';};
+        // Sequential reads avoid saturating shared hosting and keep peak memory bounded.
         for(const t of m.tiles){
-            const src=new window.ol.source.ImageStatic({url:base+'/reference-background/'+encodeURIComponent(t.name),projection:m.crs,imageExtent:t.extent,interpolate:false});
-            let state='pending';src.on('imageloadend',()=>{if(state==='pending'){ok++;state='ok';update();}});src.on('imageloaderror',()=>{if(state==='pending'){fail++;state='failed';update();}});
-            const l=new window.ol.layer.Image({source:src});referenceLayers.push(l);map.getLayers().insertAt(0,l);
+            if(g!==reviewGeneration)return;let u=null;
+            try{
+                const v=await verifiedBackground(t);u=v.url;
+                if(g!==reviewGeneration){URL.revokeObjectURL(u);return;}
+                let imageUrl=u;
+                try{await checkImage(u,t);}catch(e){ // CSP may block blob URLs; same-origin fallback.
+                    await checkImage(v.endpoint,t);URL.revokeObjectURL(u);u=null;imageUrl=v.endpoint;
+                }
+                if(g!==reviewGeneration){if(u)URL.revokeObjectURL(u);return;}
+                const src=new window.ol.source.ImageStatic({url:imageUrl,projection:m.crs,imageExtent:t.extent,interpolate:false});
+                const l=new window.ol.layer.Image({source:src});
+                if(u){referenceUrls.push(u);u=null;}
+                src.on('imageloaderror',()=>{if(g!==reviewGeneration||errors.has(t.name))return;ok--;errors.set(t.name,'OpenLayers no pudo dibujar la imagen verificada');update();});
+                referenceLayers.push(l);ok++;map.getLayers().insertAt(0,l);
+            }catch(e){if(u)URL.revokeObjectURL(u);if(g!==reviewGeneration)return;errors.set(t.name,e.message);console.warn('[SIGMAD background]',t.name,e.message);}
+            update();
         }
-        $('map-status').textContent='Capas verificadas. El fondo muestra únicamente ventanas de desarrollo; las zonas no procesadas permanecen vacías.';
-        update();map.updateSize();map.render();
-    }catch(e){if(g===reviewGeneration)$('raster').textContent='Fondo: '+e.message;}
+        if(g===reviewGeneration){map.updateSize();map.render();update();}
+    }catch(e){if(g===reviewGeneration){$('raster').textContent='Fondo: '+e.message;$('map-status').textContent=e.message;}}
 }
 for(const c of root.querySelectorAll('[data-layer]'))c.onchange=async()=>{if(!map)return;const f=c.dataset.layer;layers[f].setVisible(c.checked);if(c.checked&&reviewId){try{await loadLayer(f,reviewGeneration);fit();}catch(e){$('map-status').textContent=e.message;}}};$('fit').onclick=fit;$('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await root.querySelector('.sv4-explorer').requestFullscreen();}catch(e){$('map-status').textContent='Pantalla completa no disponible.';}};document.addEventListener('fullscreenchange',()=>{if(map)setTimeout(()=>{map.updateSize();fit();},100);});
 })();
