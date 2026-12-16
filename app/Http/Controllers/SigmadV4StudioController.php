@@ -40,10 +40,11 @@ class SigmadV4StudioController extends Controller {
         catch(Throwable $e) { return $this->json(['message'=>'Gateway no disponible o identidad incorrecta.'],503); }
     }
     public function create(Request $request) {
-        $v=$request->validate(['mosaic_uuid'=>'required|uuid','max_sam_contexts'=>'required|integer|min:0|max:12','enable_dino'=>'required|boolean','mode'=>'sometimes|in:NEW_MOSAIC,OPERATIONAL_FULL','acknowledge_holdout_exposure'=>'required_if:mode,OPERATIONAL_FULL|boolean']);
+        $v=$request->validate(['mosaic_uuid'=>'required|uuid','max_sam_contexts'=>'required|integer|min:0|max:12','enable_dino'=>'required|boolean','mode'=>'required|in:NEW_MOSAIC,OPERATIONAL_FULL','acknowledge_holdout_exposure'=>'required_if:mode,OPERATIONAL_FULL|boolean']);
         $r=DB::transaction(function() use($v,$request) {
             $m=Mosaic::where('uuid',$v['mosaic_uuid'])->lockForUpdate()->firstOrFail(); $m->load('project');
             $operational=($v['mode']??'NEW_MOSAIC')==='OPERATIONAL_FULL';
+            abort_if(!$operational && $m->uuid===SigmadV4Client::OP_MOSAIC,422,'Este mosaico intersecta dominios reservados. Selecciona Operativo completo y confirma la exposición; de lo contrario no se enviará.');
             if($operational) abort_unless(($v['acknowledge_holdout_exposure']??false)===true && $m->uuid===SigmadV4Client::OP_MOSAIC && $m->project?->uuid===SigmadV4Client::OP_PROJECT && strtolower((string)$m->checksum_sha256)===SigmadV4Client::OP_SOURCE,422,'Modo operativo autorizado solo para el ortomosaico identificado y con aceptación expresa.');
             $reason=$this->reason($m);
             abort_if($reason !== null,422,$reason ?? '');
@@ -60,7 +61,7 @@ class SigmadV4StudioController extends Controller {
     }
     private function present(SigmadV4Run $r): array {
         $d=$r->snapshot ?? [];
-        return ['request_id'=>$r->request_id,'state'=>$r->state,'stage'=>$d['stage']??$r->state,'job_id'=>$d['job_id']??null,'statistics'=>$d['statistics']??null,'error_code'=>$d['error_code']??null,'publication'=>$d['publication']??null,'mosaic_name'=>$r->mosaic?->original_name,'scope'=>($r->payload['mode']??'NEW_MOSAIC')==='OPERATIONAL_FULL'?'OPERATIONAL_REVIEW_ONLY':'REVIEW_ONLY','tree_count'=>null,'inventory_mutation_allowed'=>false];
+        return ['request_id'=>$r->request_id,'state'=>$r->state,'stage'=>$d['stage']??$r->state,'mode'=>$r->payload['mode']??'NEW_MOSAIC','job_id'=>$d['job_id']??null,'statistics'=>$d['statistics']??null,'error_code'=>$d['error_code']??null,'publication'=>$d['publication']??null,'mosaic_name'=>$r->mosaic?->original_name,'scope'=>($r->payload['mode']??'NEW_MOSAIC')==='OPERATIONAL_FULL'?'OPERATIONAL_REVIEW_ONLY':'REVIEW_ONLY','tree_count'=>null,'inventory_mutation_allowed'=>false];
     }
     private function accept(SigmadV4Run $r,array $d): SigmadV4Run {
         $state=$d['state']??'';
@@ -90,7 +91,8 @@ class SigmadV4StudioController extends Controller {
         if(!in_array($r->state,['LOCAL_CREATED','SUBMISSION_UNCERTAIN'],true)) return $this->json($this->present($r));
         $m=$r->mosaic; $m->load('project');
         abort_if($this->reason($m)!==null || strtolower((string)$m->checksum_sha256)!==$r->source_sha256 || $m->project?->uuid!==$r->payload['project_uuid'],409,'La entrada cambió desde la creación de la solicitud.');
-        try { $client->health(); return $this->json($this->present($this->accept($r,$client->submitJob($r->payload))),202); }
+        if ($m->uuid===SigmadV4Client::OP_MOSAIC && ($r->payload['mode']??'NEW_MOSAIC')!=='OPERATIONAL_FULL') return $this->json($this->present($r)+['message'=>'Esta solicitud fue creada en modo científico. No se reenviará. Requiere conciliación.'],422);
+        try { $h=$client->health(); if (($r->payload['mode']??'NEW_MOSAIC')==='OPERATIONAL_FULL' && (($h['operational_mode']??null)!=='OPERATIONAL_FULL' || ($h['operational_allowed_mosaic']??null)!==$m->uuid)) return $this->json($this->present($r)+['message'=>'El gateway no anuncia el modo operativo autorizado. Activa el gateway operativo en Colab.'],409); return $this->json($this->present($this->accept($r,$client->submitJob($r->payload))),202); }
         catch(Throwable $e) {
             // Do not invent success/failure after an ambiguous network response. Same ID on explicit retry.
             SigmadV4Run::whereKey($r->id)->whereIn('state',['LOCAL_CREATED','SUBMISSION_UNCERTAIN'])->update(['state'=>'SUBMISSION_UNCERTAIN']);
