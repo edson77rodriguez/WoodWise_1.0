@@ -9,28 +9,42 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
-/** Una vista independiente: no cambia el botón histórico V0.7E. */
+/** B07: administración UAV compartida, coherente con las rutas auth + role:Administrador. */
 class V09uAnalysisController extends Controller
 {
-    public function index(Request $request)
+    /** Revalidación explícita: no confundir propietario con administrador autorizado. */
+    private function requireAdministrator(Request $request): void
     {
         $user = $request->user();
+        abort_unless($user && data_get($user, 'persona.rol.nom_rol') === 'Administrador', 403,
+            'El procesamiento UAV requiere el rol Administrador.');
+    }
+
+    public function index(Request $request)
+    {
+        $this->requireAdministrator($request);
         $mosaics = Mosaic::query()->with('project')
             ->where('status', 'ready')
-            ->whereHas('project', fn ($q) => $q->where('user_id', $user->id))
+            ->whereHas('project')
             ->orderByDesc('id')->get();
         $jobs = AnalysisJob::query()->with('mosaic.project')
             ->where('analysis_type', 'wall_to_wall_tree_crown')
             ->where('parameters->pipeline_version', 'V0.9U')
-            ->whereHas('mosaic.project', fn ($q) => $q->where('user_id', $user->id))
+            ->whereHas('mosaic.project')
             ->orderByDesc('id')->limit(20)->get();
         return view('analysis.v09u', compact('mosaics', 'jobs'));
     }
 
     public function start(Request $request, Mosaic $mosaic, V09uAnalysisService $service)
     {
+        $this->requireAdministrator($request);
         $mosaic->loadMissing('project');
-        abort_unless($mosaic->project && (int) $mosaic->project->user_id === (int) $request->user()->id, 403);
+        abort_unless($mosaic->project, 404, 'El mosaico no tiene un proyecto disponible.');
+        Log::info('SIGMAD V0.9U: solicitud de inicio o reanudación', [
+            'actor_user_id' => $request->user()->id,
+            'project_owner_id' => $mosaic->project->user_id,
+            'mosaic_uuid' => $mosaic->uuid,
+        ]);
         try {
             $job = $service->start($mosaic);
             return response()->json([
@@ -47,10 +61,10 @@ class V09uAnalysisController extends Controller
 
     public function status(Request $request, string $analysisUuid, V09uAnalysisService $service)
     {
+        $this->requireAdministrator($request);
         $job = AnalysisJob::with('mosaic.project', 'artifacts')
             ->where('uuid', $analysisUuid)->firstOrFail();
-        abort_unless($job->mosaic && $job->mosaic->project
-            && (int) $job->mosaic->project->user_id === (int) $request->user()->id, 403);
+        abort_unless($job->mosaic && $job->mosaic->project, 404, 'El análisis no tiene un mosaico y proyecto disponibles.');
         abort_unless(data_get($job->parameters, 'pipeline_version') === 'V0.9U', 404);
         try {
             $job = $service->refresh($job);
