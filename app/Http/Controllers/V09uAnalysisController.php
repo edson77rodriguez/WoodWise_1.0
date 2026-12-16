@@ -34,7 +34,7 @@ class V09uAnalysisController extends Controller
         try {
             $job = $service->start($mosaic);
             return response()->json([
-                'status' => 'processing', 'analysis_uuid' => $job->uuid,
+                'status' => $job->status, 'analysis_uuid' => $job->uuid,
                 'status_url' => route('analysis.v09u.status', ['analysisUuid' => $job->uuid]),
             ], 202);
         } catch (Throwable $e) {
@@ -69,6 +69,9 @@ class V09uAnalysisController extends Controller
             'status' => $interrupted ? 'interrupted' : $job->status,
             'analysis_uuid' => $job->uuid,
             'progress' => (int) $job->progress,
+            'implementation_version' => data_get($job->parameters, 'implementation_version'),
+            'stage' => data_get($job->parameters, 'last_stage'),
+            'progress_kind' => data_get($job->parameters, 'implementation_version') === 'V0.10.2-B07' ? 'stage' : 'legacy',
             'total_tiles' => (int) $job->total_tiles,
             'processed_tiles' => (int) $job->processed_tiles,
             'summary' => $job->summary,

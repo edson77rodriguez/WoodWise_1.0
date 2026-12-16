@@ -18,6 +18,48 @@ use RuntimeException;
  */
 class V09uAnalysisService
 {
+    private const IMPLEMENTATION = 'V0.10.2-B07';
+    private const FILES = [
+        'e2_geojson' => 'primary_objects_E2_V09U.geojson',
+        'geojson' => 'primary_objects_hybrid_V09U.geojson',
+        'sam2_geojson' => 'sam2_refinements_V09U.geojson',
+        'qa_csv' => 'qa_V09U.csv',
+        'predictors_csv' => 'predictors_provisional.csv',
+        'sam_audit_geojson' => 'sam_proposals_audit.geojson',
+        'audit_json' => 'audit_B07.json',
+        'manifest' => 'manifest_V09U.json',
+    ];
+
+    private function b07Models(): array
+    {
+        return ['primary_geometry_model' => 'Mask R-CNN M3 / YOLO V2 (selección automática)',
+            'secondary_model' => 'E2 / E1.1 (rescate clásico)', 'refiner' => 'SAM 2.1 + evidencia DINOv2',
+            'pipeline_version' => 'V0.9U', 'implementation_version' => self::IMPLEMENTATION];
+    }
+
+    private function b07Parameters(Mosaic $mosaic): array
+    {
+        return ['pipeline_version' => 'V0.9U', 'implementation_version' => self::IMPLEMENTATION,
+            'scientific_method_version' => 'B02–B06 automático (provisional)', 'not_validated' => true,
+            'source_sha256' => strtolower((string) $mosaic->checksum_sha256),
+            'source_size_bytes' => (int) $mosaic->size_bytes,
+            'yolo_threshold' => 0.25, 'maskrcnn_threshold' => 0.65, 'mask_threshold' => 0.70,
+            'source_size' => 2144, 'output_size' => 1024, 'output_overlap' => 256,
+            'regression_approved' => false, 'inventory_approved' => false, 'benchmark_eligible' => false];
+    }
+
+    public function health(): array
+    {
+        $r = $this->client()->get($this->baseUrl().'/mosaic/analyze/v09u/health');
+        $d = $r->json();
+        if (!$r->successful() || !is_array($d) || ($d['implementation_version'] ?? null) !== self::IMPLEMENTATION
+            || ($d['runtime_model_profile'] ?? null) !== 'V2_AP_WITH_CLASSIC_RECOVERY'
+            || ($d['thresholds']['maskrcnn'] ?? null) !== 0.65 || ($d['thresholds']['mask'] ?? null) !== 0.70) {
+            throw new RuntimeException('FastAPI B07 no está disponible o no corresponde al motor esperado. No se inicia trabajo.');
+        }
+        return $d;
+    }
+
     private function baseUrl(): string
     {
         $url = rtrim(trim((string) config('services.ai.url')), '/');
@@ -33,7 +75,7 @@ class V09uAnalysisService
         if (strlen($token) < 32) {
             throw new RuntimeException('Configure AI_V09U_SHARED_TOKEN en Hostinger (min. 32 caracteres).');
         }
-        return Http::acceptJson()->withHeaders(['X-SIGMAD-AI-Key' => $token])
+        return Http::acceptJson()->withHeaders(['X-SIGMAD-AI-Key' => $token, 'ngrok-skip-browser-warning' => 'true'])
             ->connectTimeout(12)->timeout(35);
     }
 
@@ -44,35 +86,48 @@ class V09uAnalysisService
             throw new RuntimeException('El ortomosaico no está listo.');
         }
         $expected = "projects/{$mosaic->project->uuid}/mosaics/{$mosaic->uuid}/original/orthomosaic.tif";
-        if ($mosaic->object_key !== $expected) {
+        if (!in_array($mosaic->object_key, [$expected, $expected.'f'], true)) {
             throw new RuntimeException('Ruta R2 original incompatible con contrato V0.9U.');
         }
 
-        // Bloquea la fila del mosaico para evitar dos trabajos V0.9U concurrentes.
-        $job = DB::transaction(function () use ($mosaic) {
-            Mosaic::whereKey($mosaic->getKey())->lockForUpdate()->firstOrFail();
-            $active = AnalysisJob::where('mosaic_id', $mosaic->id)
-                ->where('analysis_type', 'wall_to_wall_tree_crown')
-                ->where('parameters->pipeline_version', 'V0.9U')
-                ->whereIn('status', ['processing', 'queued'])->exists();
-            if ($active) {
-                throw new RuntimeException('Ya existe un V0.9U activo. Consulte su estado antes de iniciar otro.');
+        // Reanudar el trabajo existente; no volver a enviar ni crear duplicados.
+        $query = fn () => AnalysisJob::where('mosaic_id', $mosaic->id)
+            ->where('analysis_type', 'wall_to_wall_tree_crown')
+            ->whereIn('status', ['processing', 'queued']);
+        $active = $query()->latest('id')->first();
+        if ($active) {
+            if (data_get($active->parameters, 'pipeline_version') === 'V0.9U') return $active;
+            throw new RuntimeException('Existe un análisis activo de otro pipeline. Consulte su estado.');
+        }
+        if (!preg_match('/^[0-9a-f]{64}$/', strtolower((string) $mosaic->checksum_sha256))
+            || (int) $mosaic->size_bytes <= 0 || (int) $mosaic->size_bytes > 4294967296) {
+            throw new RuntimeException('El mosaico requiere inspección con SHA-256 y tamaño válido (máximo 4 GiB).');
+        }
+        $health = $this->health();
+        if (($health['gpu_busy'] ?? true) !== false) throw new RuntimeException('GPU ocupada; no se creó otro análisis.');
+        $created = false;
+        $job = DB::transaction(function () use ($mosaic, $query, &$created) {
+            $fresh = Mosaic::whereKey($mosaic->getKey())->lockForUpdate()->firstOrFail();
+            if ($fresh->status !== 'ready' || $fresh->checksum_sha256 !== $mosaic->checksum_sha256
+                || $fresh->object_key !== $mosaic->object_key || (int)$fresh->size_bytes !== (int)$mosaic->size_bytes) {
+                throw new RuntimeException('El mosaico cambió; vuelva a cargar la página.');
             }
+            $active = $query()->latest('id')->first();
+            if ($active) {
+                if (data_get($active->parameters, 'pipeline_version') === 'V0.9U') return $active;
+                throw new RuntimeException('Existe otro análisis activo.');
+            }
+            $created = true;
             return AnalysisJob::create([
                 'uuid' => (string) Str::uuid(), 'mosaic_id' => $mosaic->id,
                 'analysis_type' => 'wall_to_wall_tree_crown', 'status' => 'processing',
                 'progress' => 0, 'total_tiles' => 0, 'processed_tiles' => 0,
-                'models' => [
-                    'primary_geometry_model' => 'Mask R-CNN E2 PILOTO',
-                    'secondary_model' => 'YOLO-Seg E1.1',
-                    'refiner' => 'SAM 2.1 Small automático',
-                    'pipeline_version' => 'V0.9U',
-                ],
-                'parameters' => ['pipeline_version' => 'V0.9U', 'not_validated' => true],
+                'models' => $this->b07Models(), 'parameters' => $this->b07Parameters($mosaic),
                 'summary' => null, 'result_prefix' => null, 'error_message' => null,
                 'started_at' => now(), 'completed_at' => null, 'heartbeat_at' => now(),
             ]);
         });
+        if (!$created) return $job;
 
         try {
             $res = $this->client()->post($this->baseUrl().'/mosaic/analyze/v09u/jobs', [
@@ -81,24 +136,27 @@ class V09uAnalysisService
                 'mosaic_uuid' => $mosaic->uuid,
                 'object_key' => $mosaic->object_key,
                 'analysis_version' => 'V0.9U',
-                // Sin max_crowns: SAM intenta todas las copas elegibles.
+                'implementation_version' => self::IMPLEMENTATION,
+                'source_sha256' => strtolower((string) $mosaic->checksum_sha256),
+                'source_size_bytes' => (int) $mosaic->size_bytes,
+                'maskrcnn_threshold' => 0.65, 'mask_threshold' => 0.70,
             ]);
-        } catch (ConnectionException $e) {
-            // El remoto PUDO aceptar el trabajo. No marcar failed ni reenviar automáticamente.
-            $job->update(['error_message' => 'Confirmación remota incierta; consultar estado antes de reintentar.']);
-            throw new RuntimeException('No se confirmó el inicio en Colab. NO repita el clic; consulte el análisis.', 0, $e);
         } catch (\Throwable $e) {
-            $job->update(['status' => 'failed', 'error_message' => mb_substr($e->getMessage(), 0, 500), 'completed_at' => now()]);
-            throw $e;
+            // Una respuesta perdida no demuestra que el remoto no aceptó el UUID.
+            $job->update(['error_message' => 'Confirmación remota incierta; consultar el mismo UUID.']);
+            return $job;
         }
-
         $body = $res->json();
         if ($res->status() !== 202 || !is_array($body)
             || ($body['analysis_uuid'] ?? null) !== $job->uuid
-            || !in_array($body['status'] ?? null, ['queued', 'processing'], true)) {
-            $error = 'FastAPI V0.9U rechazó el inicio (HTTP '.$res->status().'): '.mb_substr($res->body(), 0, 240);
-            $job->update(['status' => 'failed', 'error_message' => $error, 'completed_at' => now()]);
-            throw new RuntimeException($error);
+            || ($body['implementation_version'] ?? null) !== self::IMPLEMENTATION
+            || !in_array($body['status'] ?? null, ['queued','processing'], true)) {
+            // Rechazos previos al registro: autenticación, validación, GPU ocupada.
+            $definite = in_array($res->status(), [401,422], true)
+                || ($res->status() === 409 && ($body['detail'] ?? null) === 'GPU ocupada con otro trabajo');
+            $job->update($definite ? ['status'=>'failed','error_message'=>'Solicitud rechazada antes de inferencia (HTTP '.$res->status().').','completed_at'=>now()]
+                : ['error_message'=>'Inicio no confirmado (HTTP '.$res->status().'); consultar el mismo UUID.']);
+            return $job;
         }
         $job->update(['error_message' => null]);
         return $job;
@@ -125,14 +183,21 @@ class V09uAnalysisService
             || ($data['pipeline_version'] ?? '') !== 'V0.9U') {
             throw new RuntimeException('Respuesta remota V0.9U no coincide con el análisis solicitado.');
         }
+        $isB07 = data_get($job->parameters, 'implementation_version') === self::IMPLEMENTATION;
+        if ($isB07 && (($data['implementation_version'] ?? null) !== self::IMPLEMENTATION
+            || ($data['input_sha256'] ?? null) !== data_get($job->parameters, 'source_sha256'))) {
+            throw new RuntimeException('Estado remoto no corresponde a B07 o al SHA esperado.');
+        }
         $status = $data['status'] ?? null;
+        $params = $job->parameters ?? [];
+        if ($isB07) $params['last_stage'] = substr((string) ($data['stage'] ?? ''), 0, 80);
         if ($status === 'completed') {
             $this->registerCompleted($job, $data['result'] ?? null);
             return $job->fresh('artifacts');
         }
         if ($status === 'failed') {
             $job->update([
-                'status' => 'failed',
+                'status' => 'failed', 'parameters' => $params,
                 'progress' => (int) ($data['progress'] ?? 0),
                 'error_message' => mb_substr((string) ($data['message'] ?? 'Falló FastAPI V0.9U'), 0, 500),
                 'completed_at' => now(), 'heartbeat_at' => now(),
@@ -142,7 +207,7 @@ class V09uAnalysisService
             $job->update(['error_message' => 'INTERRUPTED: verificar archivos R2 y Colab antes de habilitar reintento.']);
         } elseif (in_array($status, ['queued', 'processing'], true)) {
             $job->update([
-                'progress' => max(0, min(99, (int) ($data['progress'] ?? 0))),
+                'parameters' => $params, 'progress' => max(0, min(99, (int) ($data['progress'] ?? 0))),
                 'processed_tiles' => (int) ($data['processed_tiles'] ?? 0),
                 'total_tiles' => (int) ($data['total_tiles'] ?? 0),
                 'heartbeat_at' => now(), 'error_message' => null,
@@ -174,24 +239,33 @@ class V09uAnalysisService
             || ($data['input_object_key'] ?? '') !== $mosaic->object_key) {
             throw new RuntimeException('El estado R2 no es un V0.9U completado de este mosaico.');
         }
-        $job = DB::transaction(function () use ($mosaic, $uuid) {
+        $isB07 = ($data['implementation_version'] ?? null) === self::IMPLEMENTATION;
+        if ($isB07 && (($data['input_sha256'] ?? null) !== strtolower((string) $mosaic->checksum_sha256)
+            || ($data['result']['implementation_version'] ?? null) !== self::IMPLEMENTATION)) {
+            throw new RuntimeException('SHA o versión del piloto B07 no coincide con Laravel.');
+        }
+        $job = DB::transaction(function () use ($mosaic, $uuid, $isB07) {
+            Mosaic::whereKey($mosaic->getKey())->lockForUpdate()->firstOrFail();
             $existing = AnalysisJob::where('uuid', $uuid)->lockForUpdate()->first();
             if ($existing) {
                 if ((int) $existing->mosaic_id !== (int) $mosaic->id
-                    || data_get($existing->parameters, 'pipeline_version') !== 'V0.9U') {
+                    || data_get($existing->parameters, 'pipeline_version') !== 'V0.9U'
+                    || ($isB07 && data_get($existing->parameters, 'implementation_version') !== self::IMPLEMENTATION)) {
                     throw new RuntimeException('UUID existente vinculado a otro análisis.');
                 }
                 return $existing;
+            }
+            if ($isB07 && AnalysisJob::where('mosaic_id', $mosaic->id)->whereIn('status',['processing','queued'])->exists()) {
+                throw new RuntimeException('Otro análisis activo impide importar el piloto.');
             }
             return AnalysisJob::create([
                 'uuid' => $uuid, 'mosaic_id' => $mosaic->id,
                 'analysis_type' => 'wall_to_wall_tree_crown', 'status' => 'processing',
                 'progress' => 0, 'total_tiles' => 0, 'processed_tiles' => 0,
-                'models' => ['primary_geometry_model' => 'Mask R-CNN E2 PILOTO',
+                'models' => $isB07 ? $this->b07Models() : ['primary_geometry_model' => 'Mask R-CNN E2 PILOTO',
                     'secondary_model' => 'YOLO-Seg E1.1', 'refiner' => 'SAM 2.1 Small automático',
                     'pipeline_version' => 'V0.9U'],
-                'parameters' => ['pipeline_version' => 'V0.9U', 'not_validated' => true,
-                    'imported_from_r2' => true],
+                'parameters' => array_merge($isB07 ? $this->b07Parameters($mosaic) : ['pipeline_version'=>'V0.9U','not_validated'=>true], ['imported_from_r2'=>true]),
                 'summary' => null, 'result_prefix' => null,
                 'error_message' => null, 'started_at' => now(),
                 'heartbeat_at' => now(), 'completed_at' => null,
@@ -225,9 +299,13 @@ class V09uAnalysisService
             throw new RuntimeException('Identidad V0.9U o prefijo R2 inconsistente.');
         }
         $arr = $result['artifacts'] ?? null;
-        $expectedTypes = ['e2_geojson', 'sam2_geojson', 'geojson', 'qa_csv', 'manifest'];
-        if (!is_array($arr) || count($arr) !== 5) {
-            throw new RuntimeException('V0.9U debe devolver exactamente cinco artefactos.');
+        $isB07 = ($result['implementation_version'] ?? null) === self::IMPLEMENTATION;
+        if ($isB07 !== (data_get($job->parameters,'implementation_version') === self::IMPLEMENTATION)) {
+            throw new RuntimeException('Versión de implementación incompatible.');
+        }
+        $expectedTypes = $isB07 ? array_keys(self::FILES) : ['e2_geojson', 'sam2_geojson', 'geojson', 'qa_csv', 'manifest'];
+        if (!is_array($arr) || count($arr) !== count($expectedTypes)) {
+            throw new RuntimeException('Cantidad de artefactos incompatible con la implementación.');
         }
         $seen = [];
         $disk = Storage::disk('r2');
@@ -244,7 +322,9 @@ class V09uAnalysisService
                 || !is_string($key) || !str_starts_with($key, $prefix)
                 || !is_string($filename) || $filename !== basename($key)
                 || !preg_match('/^[0-9a-f]{64}$/', (string) ($a['checksum_sha256'] ?? ''))
-                || (int) ($a['size_bytes'] ?? 0) < 20) {
+                || (int) ($a['size_bytes'] ?? 0) < 20
+                || ($isB07 && ($filename !== (self::FILES[$type] ?? '') || $key !== $prefix.$filename
+                    || (int)$a['size_bytes'] > 32*1024*1024))) {
                 throw new RuntimeException('Tipo, ruta o integridad declarada de artefacto inválidos.');
             }
             // Artifacts piloto son pequeños: se verifica hash/size efectivamente contra R2.
@@ -258,7 +338,7 @@ class V09uAnalysisService
             }
             $seen[$type] = $a;
         }
-        if (count($seen) !== 5 || !is_array($manifest)
+        if (count($seen) !== count($expectedTypes) || !is_array($manifest)
             || ($manifest['pipeline_version'] ?? '') !== 'V0.9U'
             || ($manifest['analysis_uuid'] ?? '') !== $job->uuid
             || ($manifest['project_uuid'] ?? '') !== $p
@@ -274,8 +354,42 @@ class V09uAnalysisService
         if (!is_array($summary) || ($summary['not_validated'] ?? null) !== true) {
             throw new RuntimeException('Resumen provisional V0.9U inválido.');
         }
-        DB::transaction(function () use ($job, $arr, $summary, $prefix, $result) {
+        if ($isB07) {
+            if (($manifest['implementation_version'] ?? null) !== self::IMPLEMENTATION
+                || ($manifest['input_sha256'] ?? null) !== strtolower((string)$mosaic->checksum_sha256)
+                || (int)($manifest['source_size_bytes'] ?? 0) !== (int)$mosaic->size_bytes
+                || ($manifest['summary'] ?? null) !== $summary
+                || ($manifest['regression_approved'] ?? null) !== false
+                || ($manifest['inventory_approved'] ?? null) !== false
+                || ($manifest['benchmark_eligible'] ?? null) !== false
+                || ($manifest['thresholds']['maskrcnn'] ?? null) !== 0.65
+                || ($manifest['thresholds']['mask'] ?? null) !== 0.70
+                || ($manifest['runtime_model_profile'] ?? null) !== 'V2_AP_WITH_CLASSIC_RECOVERY'
+                || ($summary['regression_approved'] ?? null) !== false
+                || ($summary['inventory_approved'] ?? null) !== false
+                || ($summary['benchmark_eligible'] ?? null) !== false) {
+                throw new RuntimeException('Manifiesto B07: identidad, alcance o parámetros incorrectos.');
+            }
+            $manifestArtifacts = $manifest['artifacts'] ?? [];
+            if (!is_array($manifestArtifacts) || count($manifestArtifacts) !== count($expectedTypes)-1) throw new RuntimeException('Catálogo del manifiesto incompleto.');
+            $manifestSeen = [];
+            foreach ($manifestArtifacts as $ma) {
+                $mt = $ma['type'] ?? '';
+                if ($mt === 'manifest' || isset($manifestSeen[$mt]) || !isset($seen[$mt]) || $ma !== $seen[$mt]) {
+                    throw new RuntimeException('El manifiesto no coincide con los artefactos remotos.');
+                }
+                $manifestSeen[$mt] = true;
+            }
+            if ((int)$summary['primary_objects'] !== (int)$summary['preliminary_candidates'] + (int)$summary['excluded_preliminary']) throw new RuntimeException('Conteos B07 inconsistentes.');
+        }
+        DB::transaction(function () use ($job, $arr, $summary, $prefix, $result, $isB07) {
             $locked = AnalysisJob::whereKey($job->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status === 'completed') {
+                $old = AnalysisArtifact::where('analysis_job_id',$locked->id)->where('type','manifest')->first();
+                $new = collect($arr)->firstWhere('type','manifest');
+                if (!$old || $old->checksum_sha256 !== ($new['checksum_sha256'] ?? null)) throw new RuntimeException('No se sobrescribe un análisis completado.');
+                return;
+            }
             foreach ($arr as $a) {
                 $record = AnalysisArtifact::firstOrNew([
                     'analysis_job_id' => $locked->id, 'type' => $a['type'],
@@ -289,15 +403,17 @@ class V09uAnalysisService
                 $record->size_bytes = (int) $a['size_bytes'];
                 $record->checksum_sha256 = $a['checksum_sha256'];
                 $record->metadata = [
-                    'pipeline_version' => 'V0.9U', 'verified' => true,
+                    'pipeline_version' => 'V0.9U', 'implementation_version' => $isB07 ? self::IMPLEMENTATION : null, 'verified' => true,
                     'not_validated' => true,
                     'purpose' => $a['type'] === 'geojson' ? 'web_visualization_hybrid' : 'research_artifact',
                 ];
                 $record->save();
             }
             $n = (int) ($result['total_tiles'] ?? 0);
+            $params = $locked->parameters ?? [];
+            if ($isB07) $params['last_stage'] = 'completed';
             $locked->update([
-                'status' => 'completed', 'progress' => 100,
+                'parameters' => $params, 'status' => 'completed', 'progress' => 100,
                 'total_tiles' => $n, 'processed_tiles' => $n,
                 'summary' => $summary, 'result_prefix' => $prefix,
                 'error_message' => null, 'completed_at' => now(), 'heartbeat_at' => now(),

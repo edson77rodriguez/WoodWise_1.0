@@ -28,12 +28,19 @@ class AiService
     }
 
 
+    private function headers(): array
+    {
+        $token = trim((string) config('services.ai_v09u.token'));
+        if (strlen($token) < 32) throw new RuntimeException('AI_V09U_SHARED_TOKEN no configurado.');
+        return ['X-SIGMAD-AI-Key' => $token, 'ngrok-skip-browser-warning' => 'true'];
+    }
+
     /**
      * Verificar disponibilidad de FastAPI.
      */
     public function health(): array
     {
-        $response = Http::timeout(10)
+        $response = Http::timeout(10)->withHeaders($this->headers())
             ->acceptJson()
             ->get(
                 $this->baseUrl . '/health'
@@ -135,7 +142,7 @@ class AiService
         }
 
         try {
-            $response = Http::timeout(240)
+            $response = Http::timeout(240)->withHeaders($this->headers())
                 ->connectTimeout(20)
                 ->acceptJson()
                 ->attach(
@@ -175,7 +182,7 @@ class AiService
         string $mosaicUuid,
         string $objectKey
     ): array {
-        $response = Http::timeout(1150)
+        $response = Http::timeout(1150)->withHeaders($this->headers())
             ->connectTimeout(20)
             ->acceptJson()
             ->post(
@@ -214,7 +221,7 @@ class AiService
         string $mosaicUuid,
         string $objectKey
     ): array {
-        $response = Http::timeout(300)
+        $response = Http::timeout(300)->withHeaders($this->headers())
             ->connectTimeout(20)
             ->acceptJson()
             ->post(
@@ -267,7 +274,7 @@ class AiService
         string $mosaicUuid,
         string $objectKey
     ): array {
-        $response = Http::timeout(3400)
+        $response = Http::timeout(3400)->withHeaders($this->headers())
             ->connectTimeout(30)
             ->acceptJson()
             ->post(
@@ -321,7 +328,7 @@ class AiService
         string $mosaicUuid,
         string $objectKey
     ): array {
-        $response = Http::timeout(300)
+        $response = Http::timeout(300)->withHeaders($this->headers())
             ->connectTimeout(20)
             ->acceptJson()
             ->post(
@@ -375,7 +382,7 @@ class AiService
         string $objectKey,
         string $projectUuid
     ): array {
-        $response = Http::timeout(900)
+        $response = Http::timeout(900)->withHeaders($this->headers())
             ->connectTimeout(30)
             ->acceptJson()
             ->post(

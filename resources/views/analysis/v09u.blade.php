@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="csrf-token" content="{{ csrf_token() }}">
-<title>SIGMAD · E2 + YOLO + SAM automático</title>
+<title>SIGMAD · procesamiento automático</title>
 <style>
 :root{font-family:system-ui,Arial,sans-serif;color:#173a2a;background:#f5f8f6}
 body{margin:0}header{padding:22px 5%;background:#103d2c;color:white}
@@ -14,7 +14,7 @@ li{padding:5px 0}progress{width:100%;height:20px} .notice{background:#fff5db;bor
 </style>
 </head>
 <body>
-<header><h2>SIGMAD V0.9U · YOLO-Seg + Mask R-CNN E2 + SAM automático</h2></header>
+<header><h2>SIGMAD B07 · procesamiento automático</h2></header>
 <main>
 <p><a href="{{ route('analysis.index') }}">Volver a análisis UAV</a></p>
 <section class="panel">
@@ -29,7 +29,7 @@ li{padding:5px 0}progress{width:100%;height:20px} .notice{background:#fff5db;bor
 <option value="">No hay mosaicos disponibles</option>
 @endforelse
 </select>
-<p><button id="start" @if($mosaics->isEmpty()) disabled @endif>Ejecutar V0.9U (SAM automático)</button></p>
+<p><button id="start" @if($mosaics->isEmpty()) disabled @endif>Procesar / retomar análisis</button></p>
 <progress id="bar" value="0" max="100"></progress>
 <div id="status" role="status" aria-live="polite">Seleccione el ortomosaico e inicie cuando el FastAPI unificado esté activo.</div>
 <div id="files"></div>
@@ -38,7 +38,7 @@ li{padding:5px 0}progress{width:100%;height:20px} .notice{background:#fff5db;bor
 <h3>Trabajos V0.9U anteriores</h3>
 <ul>
 @forelse($jobs as $job)
-<li><b>{{ $job->mosaic?->original_name }}</b> — {{ $job->status }} ({{ $job->progress }} %)
+<li><b>{{ $job->mosaic?->original_name }}</b> — {{ $job->status }} · {{ data_get($job->parameters,'last_stage','—') }}
 <button type="button" class="resume" data-url="{{ route('analysis.v09u.status',['analysisUuid'=>$job->uuid]) }}">Consultar</button>
 @if($job->status==='completed') <a href="{{ route('analysis.map',['analysisUuid'=>$job->uuid]) }}">Abrir mapa</a> @endif
 <small>{{ $job->uuid }}</small></li>
@@ -60,7 +60,7 @@ async function req(url,opt={}) {
 }
 function show(data){
   bar.value=Number(data.progress||0);
-  stat.textContent=`Estado: ${data.status} · Progreso: ${data.progress||0}% · Ventanas ${data.processed_tiles||0}/${data.total_tiles||0}\nUUID: ${data.analysis_uuid||''}`+(data.error_message?'\n'+data.error_message:'');
+  stat.textContent=`Estado: ${data.status} · Etapa: ${data.stage||'—'} · Ventanas ${data.processed_tiles||0}/${data.total_tiles||0}\nUUID: ${data.analysis_uuid||''}`+(data.error_message?'\n'+data.error_message:'');
   files.replaceChildren();
   if(data.status==='completed'){
     if(data.map_url){let a=document.createElement('a');a.href=data.map_url;a.textContent='Abrir mapa de copas';files.append(a,document.createElement('br'));}
@@ -73,11 +73,11 @@ async function follow(url){
     const d=await req(url);
     show(d);
     if(d.status==='processing'||d.status==='queued')timer=setTimeout(()=>follow(url),7000);
-    else run.disabled=false;
+    else run.disabled=data.status==='interrupted';
   }catch(e){stat.textContent='Consulta temporalmente no disponible: '+e.message+'\nPuede volver a consultar el mismo trabajo; no lo reinicie.';run.disabled=false;}
 }
 run.addEventListener('click',async()=>{
-  if(!confirm('¿Iniciar un trabajo nuevo V0.9U?'))return;
+  if(!confirm('¿Procesar o consultar el trabajo activo del mosaico?'))return;
   let id=document.getElementById('mosaic').value;if(!id)return;
   run.disabled=true;stat.textContent='Enviando solicitud…';
   try{

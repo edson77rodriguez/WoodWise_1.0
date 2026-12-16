@@ -2289,6 +2289,7 @@
 
 @php
     $summary = $job->summary ?? [];
+    $isB07 = data_get($job->parameters,'implementation_version') === 'V0.10.2-B07';
     $models = $job->models ?? [];
     $parameters = $job->parameters ?? [];
 
@@ -2457,11 +2458,11 @@
             </div>
 
             <div class="filter-group">
-                <div class="filter-heading">Estado de revisión</div>
+                <div class="filter-heading">{{ $isB07 ? 'Control automático de calidad' : 'Estado de revisión' }}</div>
                 <div class="quick-filters review-filters" role="group" aria-label="Filtrar por revisión">
                     <button class="filter-chip active" type="button" data-review-filter="all" aria-pressed="true">Todos</button>
-                    <button class="filter-chip" type="button" data-review-filter="review" aria-pressed="false"><span class="filter-dot review"></span>Revisión <span id="filter-review-total" class="filter-number">—</span></button>
-                    <button class="filter-chip" type="button" data-review-filter="no-review" aria-pressed="false"><span class="filter-dot ok"></span>Sin revisión</button>
+                    <button class="filter-chip" type="button" data-review-filter="review" aria-pressed="false"><span class="filter-dot review"></span>{{ $isB07 ? 'Excluidos' : 'Revisión' }} <span id="filter-review-total" class="filter-number">—</span></button>
+                    <button class="filter-chip" type="button" data-review-filter="no-review" aria-pressed="false"><span class="filter-dot ok"></span>{{ $isB07 ? 'Preliminares' : 'Sin revisión' }}</button>
                 </div>
             </div>
 
@@ -2488,7 +2489,7 @@
 
 
         {{-- V0.8B.4: puntos GPS del inventario; GeoJSON se lee LOCALMENTE sin subir al servidor. --}}
-        <section class="qa-field-loader" aria-label="Validación de campo">
+        <section class="qa-field-loader" aria-label="Validación de campo" @if($isB07) hidden @endif>
             <div class="qa-loader-head">📍 Verificación campo–IA</div>
             <p>Superpón los fustes medidos sobre el ortomosaico. Los vínculos son propuestas hasta revisar las copas.</p>
             <input id="qa-field-file" class="qa-file-input" type="file" accept=".geojson,.json,application/geo+json,application/json">
@@ -2552,7 +2553,7 @@
 
                     <button id="toggle-review-highlight" class="map-tool review-active" type="button" aria-pressed="true">
                         <span class="layer-dot review"></span>
-                        <span class="tool-label">Resaltar revisión</span><span class="tool-label-short">Revisión</span>
+                        <span class="tool-label">{{ $isB07 ? 'Resaltar alertas' : 'Resaltar revisión' }}</span><span class="tool-label-short">{{ $isB07 ? 'Alertas' : 'Revisión' }}</span>
                     </button>
                   </div>
                 </div>
@@ -2744,7 +2745,7 @@
                 <div id="visible-yolo-count" class="summary-value">0</div>
             </div>
             <div class="summary-item">
-                <div class="summary-label">Revisión</div>
+                <div class="summary-label">{{ $isB07 ? 'Excluidos' : 'Revisión' }}</div>
                 <div id="visible-review-count" class="summary-value">0</div>
             </div>
         </div>
@@ -2819,16 +2820,16 @@
 
                 <div class="analysis-flow">
                     <div class="flow-step">
-                        <div class="flow-value">{{ data_get($summary, 'raw_predictions', 0) }}</div>
-                        <div class="flow-label">Predicciones RAW</div>
+                        <div class="flow-value">{{ data_get($summary, $isB07 ? 'status_counts.corroborada_provisional' : 'raw_predictions', 0) }}</div>
+                        <div class="flow-label">{{ $isB07 ? 'Corroboradas' : 'Predicciones RAW' }}</div>
                     </div>
                     <div class="flow-step">
-                        <div class="flow-value">{{ data_get($summary, 'unique_predictions', 0) }}</div>
-                        <div class="flow-label">Candidatos únicos</div>
+                        <div class="flow-value">{{ data_get($summary, $isB07 ? 'status_counts.unilateral_provisional' : 'unique_predictions', 0) }}</div>
+                        <div class="flow-label">{{ $isB07 ? 'Unilaterales' : 'Candidatos únicos' }}</div>
                     </div>
                     <div class="flow-step">
-                        <div class="flow-value">{{ data_get($summary, 'catalog_groups', 0) }}</div>
-                        <div class="flow-label">Grupos evidencia</div>
+                        <div class="flow-value">{{ data_get($summary, $isB07 ? 'excluded_preliminary' : 'catalog_groups', 0) }}</div>
+                        <div class="flow-label">{{ $isB07 ? 'Excluidos' : 'Grupos evidencia' }}</div>
                     </div>
                     <div class="flow-step">
                         <div class="flow-value">{{ data_get($summary, 'primary_objects', 0) }}</div>
@@ -2849,12 +2850,12 @@
                         <div class="analysis-kpi-value" style="color:#ddc3ff;">{{ data_get($summary, 'primary_yolo_fallback', 0) }}</div>
                     </div>
                     <div class="analysis-kpi">
-                        <div class="analysis-kpi-label">Requieren revisión</div>
+                        <div class="analysis-kpi-label">{{ $isB07 ? 'Excluidos preliminarmente' : 'Requieren revisión' }}</div>
                         <div class="analysis-kpi-value" style="color:#f7cf8c;">{{ data_get($summary, 'requires_review', 0) }}</div>
                     </div>
                     <div class="analysis-kpi">
-                        <div class="analysis-kpi-label">Matches primarios</div>
-                        <div class="analysis-kpi-value">{{ data_get($summary, 'primary_matches', 0) }}</div>
+                        <div class="analysis-kpi-label">{{ $isB07 ? 'SAM aceptados' : 'Matches primarios' }}</div>
+                        <div class="analysis-kpi-value">{{ data_get($summary, $isB07 ? 'sam2.accepted' : 'primary_matches', 0) }}</div>
                     </div>
                 </div>
             </div>
@@ -3037,6 +3038,7 @@
     let allFeatures = [];
     let filteredFeatures = [];
     let activeModelFilter = 'all';
+    const isB07 = @json($isB07);
     let activeReviewFilter = 'all';
     let currentSegOpacity = Number(els.segOpacity?.value || 82) / 100;
     let highlightReview = true;
@@ -3948,7 +3950,7 @@
                     </span>
                     <span class="object-row-meta">
                         <span>${escapeHtml(modelLabel(feature))} · Área ${escapeHtml(area)}</span>
-                        <span class="mini-status${review ? ' review' : ''}">${review ? 'Revisión' : 'Sin revisión'}</span>
+                        <span class="mini-status${review ? ' review' : ''}">${review ? (isB07?'Excluida':'Revisión') : (isB07?'Preliminar':'Sin revisión')}</span>
                         ${evidence ? `<span class="evidence-name">${escapeHtml(evidence)}</span>` : ''}
                     </span>
                 </span>
@@ -4022,8 +4024,8 @@
                 : `<span class="badge badge-neutral">${escapeHtml(model)}</span>`;
 
         const reviewBadge = review
-            ? '<span class="badge badge-review">Requiere revisión</span>'
-            : '<span class="badge badge-ok">Sin revisión operativa</span>';
+            ? `<span class="badge badge-review">${isB07?'Excluida preliminarmente':'Requiere revisión'}</span>`
+            : `<span class="badge badge-ok">${isB07?'Candidata preliminar':'Sin revisión operativa'}</span>`;
 
         const conflictAlert = (
             conflict !== '—'
@@ -4078,6 +4080,9 @@
                 <div class="property-list">
                     ${propertyRow('Modelo primario', model)}
                     ${propertyRow('Estado de evidencia', evidence)}
+                    ${isB07 ? propertyRow('Alertas automáticas', readableValue(feature.get('b05_alerts'))) : ''}
+                    ${isB07 ? propertyRow('Geometría seleccionada', readableValue(feature.get('geometry_model'))) : ''}
+                    ${isB07 ? propertyRow('Regresión', 'No integrada · sin estimación') : ''}
                     ${propertyRow('IoU intermodelo máximo', formatNumber(feature.get('max_intermodel_iou'), 4))}
                     ${propertyRow('Overlap mínimo máximo', formatNumber(feature.get('max_overlap_min'), 4))}
                     ${propertyRow('Distancia mínima centroides', formatMetric(feature.get('min_centroid_distance_m'), 'm', 3))}
@@ -4117,7 +4122,7 @@
 
             <div class="section-block">
                 <div class="info-note">
-                    Esta ficha describe un objeto operativo de copa. La correspondencia con un árbol individual requiere la fase posterior de contraste con verdad de campo.
+                    ${isB07 ? 'Copa candidata automática; no requiere edición. Las estimaciones dasométricas no están disponibles todavía.' : 'Esta ficha describe un objeto operativo de copa. La correspondencia con un árbol individual requiere la fase posterior de contraste con verdad de campo.'}
                     <div id="gps-distance-inspector" style="margin-top:7px;">La distancia GPS es solo orientativa.</div>
                 </div>
             </div>

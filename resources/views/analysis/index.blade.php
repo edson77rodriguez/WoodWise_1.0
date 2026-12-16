@@ -208,7 +208,7 @@ input,select{max-width:100%}.field input:not([type="file"]):not([type="checkbox"
   $maskCrowns = $isCompare ? ($result['maskrcnn']['crowns'] ?? []) : [];
   $matches = $isCompare ? ($result['matches'] ?? []) : [];
   $summary = $isCompare ? ($result['summary'] ?? []) : [];
-  $initialWorkspaceTab = (!$result && $wallToWallAnalysis) || request()->has('mosaic') ? 'wall' : 'lab';
+  $initialWorkspaceTab = !$result || request()->has('mosaic') ? 'wall' : 'lab';
   $apiOnline = ($apiStatus['status'] ?? 'offline') === 'ok';
 @endphp
 <header class="topbar">
@@ -1425,7 +1425,7 @@ input,select{max-width:100%}.field input:not([type="file"]):not([type="checkbox"
     <div class="hero-copy">
       <span class="hero-kicker">Procesamiento espacial integral</span>
       <h1>Análisis de ortomosaico</h1>
-      <p>Procesa un ortomosaico completo mediante el pipeline wall-to-wall. La configuración científica permanece protegida y los resultados conservan su trazabilidad.</p>
+      <p>Sube o selecciona un ortomosaico preparado. SIGMAD ejecuta la detección, el refinamiento y los controles de calidad automáticamente, sin correcciones ni mediciones manuales.</p>
     </div>
     <div class="hero-api {{ $apiOnline ? 'is-online' : 'is-offline' }}" role="status"><span class="api-dot {{ $apiOnline ? 'online' : 'offline' }}"></span>{{ $apiOnline ? 'Motor IA disponible' : 'Motor IA no disponible' }}</div>
   </div>
@@ -1437,13 +1437,12 @@ input,select{max-width:100%}.field input:not([type="file"]):not([type="checkbox"
         $mosaicThumb = data_get($selectedMosaic, 'thumbnail_url') ?: data_get($selectedMosaic, 'preview_url');
         // Estos valores representan la referencia histórica de la vista V0.6G.
         // Si el controlador suministra scientificProtocol se usan sus valores reales.
-        $activeProtocol = $scientificProtocol ?? [];
-        $protocolFromBackend = is_array($activeProtocol) && !empty($activeProtocol);
-        if (!$protocolFromBackend) $activeProtocol = [];
+        $activeProtocol = [];
+        $protocolFromBackend = false;
         $protocolEntries = [
           ['Score YOLO-Seg', data_get($activeProtocol, 'yolo_score', '0.25'), 'i-network'],
-          ['Score Mask R-CNN', data_get($activeProtocol, 'maskrcnn_score', '0.40'), 'i-network'],
-          ['Threshold máscara', data_get($activeProtocol, 'mask_threshold', '0.50'), 'i-folder'],
+          ['Score Mask R-CNN', data_get($activeProtocol, 'maskrcnn_score', '0.65'), 'i-network'],
+          ['Threshold máscara', data_get($activeProtocol, 'mask_threshold', '0.70'), 'i-folder'],
           ['Entrada modelo', data_get($activeProtocol, 'model_input_px', '1024 px'), 'i-square'],
           ['Normalización', data_get($activeProtocol, 'normalization', '2144 → 1024 px'), 'i-square'],
           ['Solape de salida', data_get($activeProtocol, 'output_overlap_px', '256 px'), 'i-layers'],
@@ -1490,7 +1489,7 @@ input,select{max-width:100%}.field input:not([type="file"]):not([type="checkbox"
       </section>
       <details id="scientificProtocol" class="card protocol-card" open>
         <summary class="protocol-head">
-          <span class="protocol-summary"><span class="icon-tile dark"><svg class="ico"><use href="#i-lock"/></svg></span><span><strong>Protocolo científico activo</strong><span>Parámetros de solo lectura; no se envían desde el navegador.</span></span></span>
+          <span class="protocol-summary"><span class="icon-tile dark"><svg class="ico"><use href="#i-lock"/></svg></span><span><strong>Configuración operativa B07</strong><span>Parámetros de solo lectura; no se envían desde el navegador.</span></span></span>
           <span class="lock-tag"><svg class="ico ico-sm"><use href="#i-lock"/></svg>Configuración protegida</span>
           <svg class="ico ico-sm protocol-chevron"><use href="#i-chev"/></svg>
         </summary>
@@ -1500,27 +1499,52 @@ input,select{max-width:100%}.field input:not([type="file"]):not([type="checkbox"
           @endforeach
         </div>
         @unless($protocolFromBackend)
-          <div class="protocol-note">Valores de referencia de la interfaz V0.6G. Debe verificarse su correspondencia con la configuración efectiva de FastAPI antes de interpretarlos como parámetros ejecutados.</div>
+          <div class="protocol-note">Perfil M3 + YOLO V2, con rescate E2/E1.1, SAM 2.1 y evidencia DINOv2 selectiva. Los parámetros se comprueban contra el servicio antes de iniciar. No constituyen exactitud validada.</div>
         @endunless
       </details>
       <section class="card execution-card" aria-labelledby="execution-heading">
-        <div class="execution-description"><span class="icon-tile dark"><svg class="ico"><use href="#i-cpu"/></svg></span><div><strong id="execution-heading">Ejecutar pipeline wall-to-wall</strong><p>Procesa el ortomosaico mediante ventanas de inferencia, deduplicación y consolidación intermodelo.</p></div></div>
+        <div class="execution-description"><span class="icon-tile dark"><svg class="ico"><use href="#i-cpu"/></svg></span><div><strong id="execution-heading">Procesamiento forestal automático</strong><p>Detección multiescala, selección de copas, SAM y predictores. El sistema no solicita revisión manual.</p></div></div>
         <div class="execution-action">
-          <form method="POST" action="{{ route('analysis.wall-to-wall.run', ['mosaic' => $selectedMosaic->uuid]) }}" id="wallToWallForm">
-            @csrf
-            <button id="wallToWallSubmit" class="button full" type="submit" @unless($canRunWall) disabled @endunless>
-              <svg class="ico"><use href="{{ $canRunWall ? '#i-play' : '#i-lock' }}"/></svg>
-              <span class="button-details"><span id="wallToWallButtonText">{{ $canRunWall ? 'Ejecutar análisis' : ($apiOnline ? 'Archivo no preparado' : 'FastAPI no disponible') }}</span><small>{{ $canRunWall ? 'Iniciar procesamiento completo' : 'La ejecución está deshabilitada' }}</small></span>
-            </button>
-          </form>
-          @unless($canRunWall)<p class="execution-hint">{{ $apiOnline ? 'Selecciona un ortomosaico en estado READY.' : 'Activa el servicio FastAPI antes de ejecutar el análisis.' }}</p>@endunless
+          <button id="sigmadB07Start" data-start-url="{{ route('analysis.v09u.start', ['mosaic' => $selectedMosaic->uuid]) }}" data-mosaic="{{ $selectedMosaic->uuid }}" class="button full" type="button" @unless($mosaicStatus === 'ready') disabled @endunless>
+            <svg class="ico"><use href="#i-play"/></svg><span class="button-details"><span>Procesar / retomar análisis</span><small>SIGMAD automático · B07</small></span>
+          </button>
+          <p class="execution-hint" style="color:var(--muted)">Si existe un trabajo activo, se consulta el mismo UUID sin reiniciar.</p>
+          <a href="{{ route('analysis.v09u.index') }}" style="font-size:11px;color:var(--forest)">Historial técnico de trabajos</a>
         </div>
+      </section>
+      <section class="card result-card" id="sigmadB07Progress" hidden aria-live="polite">
+        <div class="section-heading"><h3>Estado del procesamiento</h3><span class="status-tag neutral" id="sigmadB07State">—</span></div>
+        <p id="sigmadB07Stage" class="result-subline"></p>
+        <progress id="sigmadB07Bar" max="100" value="0" style="width:100%;height:12px;accent-color:var(--forest-bright)"></progress>
+        <p class="result-subline">Indicador de etapas, no porcentaje de inferencia ni estimación de tiempo.</p>
+        <p id="sigmadB07Id" class="result-subline uuid-value"></p><p id="sigmadB07Error" class="execution-hint"></p>
+        <div class="result-actions" id="sigmadB07Actions"></div>
+        <button id="sigmadB07Refresh" type="button" class="copy-uuid" style="margin-top:10px">Actualizar estado</button>
       </section>
     @else
       <section class="empty-card" aria-live="polite"><svg class="ico ico-lg"><use href="#i-info"/></svg><div><strong>No hay ortomosaicos disponibles</strong><div>No se encontraron ortomosaicos con estado READY para este análisis.</div></div></section>
     @endif
 
-    @if($wallToWallAnalysis)
+    @if($wallToWallAnalysis && data_get($wallToWallAnalysis->parameters,'implementation_version') === 'V0.10.2-B07')
+      @php $b07Summary = $wallToWallAnalysis->summary ?? []; @endphp
+      <section class="card result-card">
+        <div class="result-title-section"><div><h2 style="font-size:17px;margin:0">Último resultado SIGMAD automático</h2><p class="result-subline">B07 · {{ data_get($b07Summary,'execution') === 'reuse_verified_B06_no_inference' ? 'Piloto recuperado sin inferencia' : 'Procesamiento unificado' }}</p></div><span class="status-tag">Publicado y verificado</span></div>
+        <div class="spatial-grid">
+          @foreach([['Catálogo de candidatos','primary_objects'],['Preliminares','preliminary_candidates'],['Excluidos preliminarmente','excluded_preliminary'],['Refinamientos SAM aceptados','sam2.accepted']] as $stat)
+            <div class="spatial-item"><div><div class="spatial-label">{{ $stat[0] }}</div><div class="spatial-value" style="font-size:23px">{{ data_get($b07Summary,$stat[1],'—') }}</div></div></div>
+          @endforeach
+        </div>
+        <div class="method-note">Corroborados: {{ data_get($b07Summary,'status_counts.corroborada_provisional',0) }} · Unilaterales: {{ data_get($b07Summary,'status_counts.unilateral_provisional',0) }} · SAM: {{ data_get($b07Summary,'sam_status','—') }} · DINOv2: {{ data_get($b07Summary,'dino_status','—') }}</div>
+        <div class="interpretation-note"><div><strong>Inventario aún no disponible.</strong> Candidatos y dimensiones provisionales, no árboles confirmados. DAP, altura, volumen, biomasa y carbono pendientes de integrar con el modelo de regresión.</div></div>
+        <div class="result-actions">
+          <a class="artifact-button primary" href="{{ route('analysis.map',['analysisUuid'=>$wallToWallAnalysis->uuid]) }}"><span class="action-copy"><strong>Abrir mapa existente</strong><span>Geometrías y alertas</span></span></a>
+          @foreach($wallToWallAnalysis->artifacts->whereIn('type',['predictors_csv','manifest','qa_csv']) as $artifact)
+            <a class="artifact-button" href="{{ route('analysis.artifacts.download',['analysisUuid'=>$wallToWallAnalysis->uuid,'artifactUuid'=>$artifact->uuid]) }}"><span class="action-copy"><strong>{{ ['predictors_csv'=>'Predictores provisionales CSV','manifest'=>'Manifiesto verificado','qa_csv'=>'Diagnóstico geométrico CSV'][$artifact->type] }}</strong><span>{{ $artifact->filename }}</span></span></a>
+          @endforeach
+        </div>
+        <div class="result-meta">UUID: {{ $wallToWallAnalysis->uuid }}</div>
+      </section>
+    @elseif($wallToWallAnalysis)
       @php
         $wallSummary = $wallToWallAnalysis->summary ?? [];
         $wallModels = $wallToWallAnalysis->models ?? [];
@@ -2681,6 +2705,48 @@ input,select{max-width:100%}.field input:not([type="file"]):not([type="checkbox"
 
 </script>
 
+
+
+<script>
+(() => {
+ 'use strict';
+ const start=document.getElementById('sigmadB07Start');if(!start)return;
+ const el=id=>document.getElementById(id), panel=el('sigmadB07Progress'), state=el('sigmadB07State'), stage=el('sigmadB07Stage'), bar=el('sigmadB07Bar'), id=el('sigmadB07Id'), err=el('sigmadB07Error'), actions=el('sigmadB07Actions'), refresh=el('sigmadB07Refresh');
+ const stages={queued:'En cola',starting:'Preparación',validating_source:'Validando GeoTIFF y SHA-256',processing_B02_B05:'Preparación de la detección',detecting_B02:'Detección híbrida',recovery_SAM_B03:'Rescate clásico y SAM',multiscale_DINO_B04:'Multiescala, DINOv2 y predictores',consolidating_B05_B06:'Control de calidad y consolidación',publishing:'Publicación y verificación R2',completed:'Completado'};
+ const key='sigmad.b07.status.'+start.dataset.mosaic;let url=null,timer=null,busy=false;
+ const csrf=document.querySelector('meta[name="csrf-token"]')?.content || document.querySelector('input[name="_token"]')?.value;
+ function safe(u){const v=new URL(u,location.href);if(v.origin!==location.origin)throw Error('URL fuera del sistema');return v.href;}
+ function remember(v){try{v?sessionStorage.setItem(key,v):sessionStorage.removeItem(key);}catch(_){} }
+ async function req(u,method='GET'){
+   const r=await fetch(safe(u),{method,credentials:'same-origin',headers:{Accept:'application/json','X-CSRF-TOKEN':csrf||''},cache:'no-store'});
+   const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.message||'HTTP '+r.status);return d;
+ }
+ function link(u,label){const a=document.createElement('a');a.href=safe(u);a.className='artifact-button';a.textContent=label;actions.append(a);}
+ async function follow(){
+   if(!url||busy)return;clearTimeout(timer);busy=true;panel.hidden=false;start.disabled=true;refresh.disabled=true;
+   try{
+     const d=await req(url);state.textContent=String(d.status||'—');stage.textContent=stages[d.stage]||d.stage||'Consultando trabajo';id.textContent=d.analysis_uuid||'';
+     bar.value=Math.max(0,Math.min(100,Number(d.progress)||0));err.textContent=d.error_message||'';actions.replaceChildren();
+     if(d.status==='completed'){
+       if(d.map_url)link(d.map_url,'Abrir mapa de resultados');
+       for(const a of d.artifacts||[]){if(['predictors_csv','manifest','qa_csv'].includes(a.type))link(a.download_url,a.type==='predictors_csv'?'Predictores provisionales (CSV)':a.filename);}
+       if(d.summary?.preliminary_candidates!==undefined)stage.textContent=`${d.summary.primary_objects} candidatos · ${d.summary.preliminary_candidates} preliminares · ${d.summary.excluded_preliminary} excluidos. Inventario no disponible todavía.`;
+       remember(null);start.disabled=false;
+     }else if(d.status==='queued'||d.status==='processing'){timer=setTimeout(follow,7000);}
+     else if(d.status==='failed'){remember(null);start.disabled=false;}
+     else{err.textContent=d.error_message||'Trabajo interrumpido. Consulte el mismo UUID, no cree otro.';start.disabled=true;}
+   }catch(e){err.textContent='Consulta no confirmada: '+e.message+'. Actualice el mismo trabajo.';}
+   finally{busy=false;refresh.disabled=false;}
+ }
+ start.addEventListener('click',async()=>{
+   if(busy||start.disabled)return;start.disabled=true;panel.hidden=false;err.textContent='';state.textContent='Consultando';stage.textContent='Comprobando trabajo activo o iniciando uno nuevo';actions.replaceChildren();
+   try{const d=await req(start.dataset.startUrl,'POST');url=safe(d.status_url);remember(url);await follow();}
+   catch(e){err.textContent=e.message+' · Si el inicio fue incierto, use el mismo botón para retomar, no se crea otro trabajo activo.';start.disabled=false;}
+ });
+ refresh.addEventListener('click',follow);
+ try{const saved=sessionStorage.getItem(key);if(saved){url=safe(saved);follow();}}catch(_){}
+})();
+</script>
 
 </body>
 </html>
