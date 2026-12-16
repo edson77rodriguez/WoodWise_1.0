@@ -32,8 +32,13 @@ class InspectMosaicJob implements ShouldQueue
     }
     public function failed(?\Throwable $exception): void
     {
-        Mosaic::whereKey($this->mosaicId)->where('status', 'inspecting')
-            ->update(['status' => 'failed']);
+        $m=Mosaic::find($this->mosaicId);
+        if ($m && $m->status==='inspecting') {
+            $metadata=is_array($m->metadata)?$m->metadata:[];
+            $metadata['inspection_queue']=['status'=>'failed','finished_at'=>now()->toIso8601String()];
+            $metadata['inspection_failure']=['at'=>now()->toIso8601String(),'error'=>'Job interrupted or timed out'];
+            $m->update(['status'=>'failed','metadata'=>$metadata]);
+        }
         \Illuminate\Support\Facades\Log::error('Job de inspección falló', [
             'mosaic_id' => $this->mosaicId,
             'error' => $exception?->getMessage(),

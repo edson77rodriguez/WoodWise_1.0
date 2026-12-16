@@ -434,195 +434,115 @@ class MosaicController extends Controller
      */
 
     public function complete(Request $request)
-
     {
-
-        $validated = $request->validate([
-
-            'mosaic_uuid' => [
-
-                'required',
-
-                'uuid'
-
-            ],
-
-        ]);
-
-
-
-
-
-        $mosaic = Mosaic::where(
-
-            'uuid',
-
-            $validated['mosaic_uuid']
-
-        )->firstOrFail();
-
-
-
-
-
-        /*
-
-        |--------------------------------------------------------------------------
-
-        | Verificar físicamente en R2
-
-        |--------------------------------------------------------------------------
-
-        */
-
-
-
-        if (
-
-            !Storage::disk('r2')
-
-                ->exists($mosaic->object_key)
-
-        ) {
-
-
-
-            return response()->json([
-
-                'message' =>
-
-                    'El archivo todavía no existe en R2.'
-
-            ], 422);
-
+        $validated = $request->validate(['mosaic_uuid' => ['required', 'uuid']]);
+        $mosaic = Mosaic::where('uuid', $validated['mosaic_uuid'])->firstOrFail();
+        // Una segunda confirmación nunca devuelve un mosaico inspeccionado a uploaded.
+        if (!in_array($mosaic->status, ['uploading', 'uploaded'], true)) {
+            return response()->json(['status'=>'ok', 'mosaic_uuid'=>$mosaic->uuid,
+                'size_bytes'=>$mosaic->size_bytes, 'mosaic_status'=>$mosaic->status,
+                'message'=>'Carga ya registrada. Se conserva el estado actual.']);
         }
-
-
-
-
-
-        /*
-
-        |--------------------------------------------------------------------------
-
-        | Tamaño real
-
-        |--------------------------------------------------------------------------
-
-        */
-
-
-
-        $size = Storage::disk('r2')
-
-            ->size($mosaic->object_key);
-
-
-
-
-
-        /*
-
-        |--------------------------------------------------------------------------
-
-        | Actualizar estado
-
-        |--------------------------------------------------------------------------
-
-        */
-
-
-
-        $mosaic->update([
-
-
-
-            'size_bytes' =>
-
-                $size,
-
-
-
-            'status' =>
-
-                'uploaded',
-
-
-
-            'uploaded_at' =>
-
-                now(),
-
+        $disk = Storage::disk('r2');
+        if (!$disk->exists($mosaic->object_key)) {
+            return response()->json(['message'=>'El archivo todavía no existe en R2.'], 422);
+        }
+        $size = $disk->size($mosaic->object_key);
+        if ($size <= 0) return response()->json(['message'=>'El GeoTIFF está vacío.'], 422);
+        // No se vuelve a cargar el raster si falla la cola.
+        Mosaic::whereKey($mosaic->getKey())->where('status','uploading')->update([
+            'size_bytes'=>$size, 'status'=>'uploaded', 'uploaded_at'=>now(),
         ]);
-
-
-
-
-
-        return response()->json([
-
-
-
-            'status' =>
-
-                'ok',
-
-
-
-            'mosaic_uuid' =>
-
-                $mosaic->uuid,
-
-
-
-            'size_bytes' =>
-
-                $size,
-
-
-
-            'message' =>
-
-                'Ortomosaico almacenado correctamente.'
-
-        ]);
-
+        try {
+            $this->enqueueInspection($mosaic, false);
+            $message = 'Ortomosaico almacenado. Preparación automática registrada.';
+        } catch (\Throwable $e) {
+            Log::error('No se pudo encolar inspección automática', ['mosaic_uuid'=>$mosaic->uuid,'error'=>$e->getMessage()]);
+            $message = 'Archivo almacenado; no se pudo registrar la inspección. Usa Inspeccionar para recuperar la tarea.';
+        }
+        $mosaic->refresh();
+        return response()->json(['status'=>'ok','mosaic_uuid'=>$mosaic->uuid,
+            'size_bytes'=>$mosaic->size_bytes,'mosaic_status'=>$mosaic->status,'message'=>$message]);
     }
 
-public function inspect(Mosaic $mosaic)
-{
-    // La petición HTTP sólo registra trabajo. No descarga ni analiza el GeoTIFF.
-    $originalStatus = $mosaic->status;
-    if (!in_array($originalStatus, ['uploaded', 'failed'], true)) {
-        return redirect()->route('mosaics.index')
-            ->with('error', 'Este mosaico ya está en proceso o no está listo para inspección.');
+    // La inserción del trabajo y su estado se confirman en la MISMA transacción.
+    // Si la instalación usa otra BD para la cola, se detiene sin dejar una reserva huérfana.
+    private function mosaicQueueConnection(Mosaic $mosaic)
+    {
+        $config = config('queue.connections.database_mosaic');
+        $connection = $mosaic->getConnection();
+        if (($config['driver'] ?? null) !== 'database'
+            || DB::connection($config['connection'] ?? null)->getName() !== $connection->getName()) {
+            throw new \RuntimeException('La cola de mosaicos debe compartir la conexión de base de datos del modelo.');
+        }
+        return $connection;
     }
 
-    $claimed = Mosaic::whereKey($mosaic->getKey())
-        ->where('status', $originalStatus)
-        ->update(['status' => 'inspecting']);
-    if (!$claimed) {
-        return redirect()->route('mosaics.index')
-            ->with('error', 'El estado del mosaico cambió. Recarga y revisa su estado.');
+    private function pushMosaicJob($job): void
+    {
+        // beforeCommit evita el callback after_commit de esta conexión: el INSERT
+        // de jobs queda dentro de la misma transacción que la reserva de Mosaic.
+        $job->onConnection('database_mosaic')->onQueue('mosaic-long')->beforeCommit();
+        \Illuminate\Support\Facades\Bus::dispatch($job);
     }
 
-    try {
-        \App\Jobs\InspectMosaicJob::dispatch($mosaic->getKey())
-            ->onConnection('database_mosaic')
-            ->onQueue('mosaic-long');
-    } catch (\Throwable $e) {
-        Mosaic::whereKey($mosaic->getKey())->where('status', 'inspecting')
-            ->update(['status' => $originalStatus]);
-        Log::error('No se pudo encolar inspección de mosaico', [
-            'mosaic_uuid' => $mosaic->uuid, 'error' => $e->getMessage(),
-        ]);
-        return redirect()->route('mosaics.index')
-            ->with('error', 'No fue posible registrar la inspección en la cola. Revisa el registro del servidor.');
+    private function enqueueInspection(Mosaic $mosaic, bool $allowFailed): bool
+    {
+        return $this->mosaicQueueConnection($mosaic)->transaction(function () use ($mosaic,$allowFailed) {
+            $current = Mosaic::whereKey($mosaic->getKey())->lockForUpdate()->firstOrFail();
+            if (!in_array($current->status, $allowFailed ? ['uploaded','failed'] : ['uploaded'], true)) return false;
+            $metadata = $this->normalizeMosaicMetadata($current->metadata);
+            $metadata['inspection_queue'] = ['status'=>'queued','queued_at'=>now()->toIso8601String()];
+            $current->update(['status'=>'inspecting','metadata'=>$metadata]);
+            $this->pushMosaicJob(new \App\Jobs\InspectMosaicJob($current->getKey()));
+            return true;
+        });
     }
 
-    return redirect()->route('mosaics.index')
-        ->with('success', 'Inspección registrada en la cola. Actualiza la página para consultar el estado.');
-}
+    public function inspect(Mosaic $mosaic)
+    {
+        try {
+            $queued = $this->enqueueInspection($mosaic,true);
+            return redirect()->route('mosaics.index')->with($queued?'success':'error',
+                $queued?'Inspección registrada. El estado se actualiza automáticamente.':'El mosaico no admite otra inspección en su estado actual.');
+        } catch (\Throwable $e) {
+            Log::error('No se pudo encolar inspección', ['mosaic_uuid'=>$mosaic->uuid,'error'=>$e->getMessage()]);
+            return redirect()->route('mosaics.index')->with('error','No se pudo registrar la inspección. La fuente se conserva.');
+        }
+    }
+
+    /** Encola únicamente productos faltantes, sin modificar el GeoTIFF original. */
+    public function queueMissingProducts(Mosaic $mosaic, bool $retryFailed = false, bool $preview = true, bool $cog = true, bool $forceCog = false): array
+    {
+        return $this->mosaicQueueConnection($mosaic)->transaction(function () use ($mosaic,$retryFailed,$preview,$cog,$forceCog) {
+            $current = Mosaic::whereKey($mosaic->getKey())->lockForUpdate()->firstOrFail();
+            if ($current->status !== 'ready') return ['status'=>'skipped','reason'=>'not_ready','queued'=>[]];
+            $metadata = $this->normalizeMosaicMetadata($current->metadata);
+            if (in_array(data_get($metadata,'cleanup.status'),['running','processing','failed'],true)) {
+                return ['status'=>'skipped','reason'=>'cleanup','queued'=>[]];
+            }
+            $queued = [];
+            $ps = data_get($metadata,'preview_generation.status');
+            $cs = data_get($metadata,'web_cog_generation.status');
+            if ($preview && !in_array($ps,['queued','generating'],true) && ($retryFailed || $ps !== 'failed')
+                && (empty($current->preview_object_key) || !Storage::disk('r2')->exists($current->preview_object_key))) {
+                $metadata['preview_generation']=['status'=>'queued','queued_at'=>now()->toIso8601String()];
+                $queued[]='preview';
+            }
+            if ($cog && !in_array($cs,['queued','generating'],true) && ($retryFailed || $cs !== 'failed')
+                && ($forceCog || !$this->hasCurrentVerifiedWebCog($current))) {
+                $metadata['web_cog_generation']=['status'=>'queued','queued_at'=>now()->toIso8601String()];
+                $queued[]='cog';
+            }
+            if ($queued) {
+                unset($metadata['preparation_queue']);
+                $current->update(['metadata'=>$metadata]);
+                if (in_array('preview',$queued,true)) $this->pushMosaicJob(new \App\Jobs\GenerateMosaicPreviewJob($current->getKey()));
+                if (in_array('cog',$queued,true)) $this->pushMosaicJob(new \App\Jobs\GenerateMosaicCogJob($current->getKey(),$forceCog));
+            }
+            return ['status'=>$queued?'queued':'unchanged','queued'=>$queued];
+        });
+    }
 
 /**
  * Ejecutado ÚNICAMENTE por el job en CLI. Inspecciona el GeoTIFF y conserva
@@ -639,6 +559,9 @@ public function processInspectionJob(Mosaic $mosaic, AiService $ai): void
     }
 
     try {
+        $metadata = $this->normalizeMosaicMetadata($mosaic->metadata);
+        $metadata['inspection_queue'] = ['status'=>'running','started_at'=>now()->toIso8601String()];
+        $mosaic->update(['metadata'=>$metadata]);
         $result = $ai->inspectMosaic($mosaic->uuid, $mosaic->object_key);
         if (($result['mosaic_uuid'] ?? null) !== $mosaic->uuid
             || ($result['object_key'] ?? null) !== $mosaic->object_key
@@ -671,6 +594,17 @@ public function processInspectionJob(Mosaic $mosaic, AiService $ai): void
             $inspectionMetadata
         );
 
+        $sha = strtolower((string)($result['checksum_sha256'] ?? ''));
+        if (!preg_match('/^[a-f0-9]{64}$/D',$sha)) throw new \RuntimeException('Inspección sin SHA-256 válido.');
+        if ($mosaic->checksum_sha256 && !hash_equals(strtolower($mosaic->checksum_sha256),$sha)) {
+            throw new \RuntimeException('La identidad SHA-256 del original cambió.');
+        }
+        $duplicates = Mosaic::where('project_id',$mosaic->project_id)->where('checksum_sha256',$sha)
+            ->where('id','<>',$mosaic->getKey())->orderBy('id')->limit(10)->pluck('uuid')->all();
+        $metadata['duplicate_check'] = ['status'=>$duplicates?'match':'no_match_at_inspection', 'sha256'=>$sha,
+            'other_mosaic_uuids'=>$duplicates, 'checked_at'=>now()->toIso8601String()];
+        $metadata['inspection_queue'] = ['status'=>'ok','finished_at'=>now()->toIso8601String()];
+        unset($metadata['inspection_failure']);
         $metadata['inspection'] = [
             'processing_seconds' =>
                 $result['processing_seconds'] ?? null,
@@ -729,30 +663,24 @@ public function processInspectionJob(Mosaic $mosaic, AiService $ai): void
                 now(),
         ]);
 
-        // La fuente científica ya quedó inspeccionada. El COG es un derivado
-        // independiente y se genera en OTRA tarea, con su propio tiempo límite.
-        $mosaic->refresh();
+        // Los derivados son independientes. Si fallan, la fuente sigue siendo válida.
         try {
-            \App\Jobs\GenerateMosaicCogJob::dispatch($mosaic->getKey(), false)
-                ->onConnection('database_mosaic')
-                ->onQueue('mosaic-long');
-            $metadata = $this->normalizeMosaicMetadata($mosaic->metadata);
-            $metadata['web_cog_generation'] = [
-                'status' => 'queued', 'queued_at' => now()->toIso8601String(),
-            ];
-            $mosaic->update(['metadata' => $metadata]);
-        } catch (\Throwable $cogQueueError) {
-            Log::warning('Inspección correcta, pero no se pudo encolar el COG.', [
-                'mosaic_uuid' => $mosaic->uuid, 'error' => $cogQueueError->getMessage(),
-            ]);
-            $this->recordWebCogGenerationFailure($mosaic, $cogQueueError);
+            $this->queueMissingProducts($mosaic->fresh(),true);
+        } catch (\Throwable $e) {
+            Log::warning('Inspección correcta; no se pudieron encolar derivados', ['mosaic_uuid'=>$mosaic->uuid,'error'=>$e->getMessage()]);
+            $mosaic->refresh();
+            $metadata=$this->normalizeMosaicMetadata($mosaic->metadata);
+            $metadata['preparation_queue']=['status'=>'failed','at'=>now()->toIso8601String()];
+            $mosaic->update(['metadata'=>$metadata]);
         }
     } catch (\Throwable $e) {
         Log::error('Error inspeccionando ortomosaico (cola)', [
             'mosaic_uuid' => $mosaic->uuid, 'error' => $e->getMessage(),
         ]);
         $mosaic->refresh();
+        if ($mosaic->status !== 'inspecting') return;
         $metadata = $this->normalizeMosaicMetadata($mosaic->metadata);
+        $metadata['inspection_queue'] = ['status'=>'failed','finished_at'=>now()->toIso8601String()];
         $metadata['inspection_failure'] = [
             'at' => now()->toIso8601String(), 'error' => $e->getMessage(),
         ];
@@ -765,33 +693,14 @@ public function processInspectionJob(Mosaic $mosaic, AiService $ai): void
  */
 public function generateCog(Request $request, Mosaic $mosaic)
 {
-    if ($mosaic->status !== 'ready') {
-        return redirect()->route('mosaics.index')
-            ->with('error', 'Primero debe terminar la inspección del ortomosaico.');
-    }
-    $force = $request->boolean('force', false);
-    $metadata = $this->normalizeMosaicMetadata($mosaic->metadata);
-    if (!$force && ($metadata['web_cog_generation']['status'] ?? null) === 'queued') {
-        return redirect()->route('mosaics.index')
-            ->with('error', 'El COG ya se encuentra en la cola.');
-    }
     try {
-        \App\Jobs\GenerateMosaicCogJob::dispatch($mosaic->getKey(), $force)
-            ->onConnection('database_mosaic')
-            ->onQueue('mosaic-long');
+        $r=$this->queueMissingProducts($mosaic,true,false,true,$request->boolean('force',false));
+        return redirect()->route('mosaics.index')->with($r['status']==='skipped'?'error':'success',
+            $r['status']==='queued'?'COG registrado en la cola.':'No se registró otro COG: comprueba el estado actual.');
     } catch (\Throwable $e) {
-        Log::error('No se pudo encolar COG', [
-            'mosaic_uuid' => $mosaic->uuid, 'error' => $e->getMessage(),
-        ]);
-        return redirect()->route('mosaics.index')
-            ->with('error', 'No se pudo registrar la generación del COG.');
+        Log::error('No se pudo encolar COG',['mosaic_uuid'=>$mosaic->uuid,'error'=>$e->getMessage()]);
+        return redirect()->route('mosaics.index')->with('error','No se pudo registrar el COG.');
     }
-    $metadata['web_cog_generation'] = [
-        'status' => 'queued', 'queued_at' => now()->toIso8601String(),
-    ];
-    $mosaic->update(['metadata' => $metadata]);
-    return redirect()->route('mosaics.index')
-        ->with('success', 'COG registrado en la cola. Recarga la página para comprobar el estado.');
 }
 
 /**
@@ -799,24 +708,21 @@ public function generateCog(Request $request, Mosaic $mosaic)
  */
 public function processCogJob(Mosaic $mosaic, AiService $ai, bool $force = false): void
 {
-    $claimed = Mosaic::whereKey($mosaic->getKey())
-        ->where('status', 'ready')
-        ->update(['status' => 'processing']);
+    $claimed = $mosaic->getConnection()->transaction(function () use ($mosaic) {
+        $current = Mosaic::whereKey($mosaic->getKey())->lockForUpdate()->first();
+        if (!$current || $current->status !== 'ready') return false;
+        $metadata = $this->normalizeMosaicMetadata($current->metadata);
+        if (data_get($metadata,'web_cog_generation.status') !== 'queued') return false;
+        $metadata['web_cog_generation']=['status'=>'generating','started_at'=>now()->toIso8601String()];
+        $current->update(['status'=>'processing','metadata'=>$metadata]);
+        return true;
+    });
     if (!$claimed) {
-        Log::warning('COG omitido: mosaico no disponible para procesar', [
-            'mosaic_uuid' => $mosaic->uuid,
-        ]);
+        Log::warning('COG omitido: sin reserva elegible', ['mosaic_uuid'=>$mosaic->uuid]);
         return;
     }
-
     $mosaic->refresh();
     try {
-        $metadata = $this->normalizeMosaicMetadata($mosaic->metadata);
-        $metadata['web_cog_generation'] = [
-            'status' => 'generating', 'started_at' => now()->toIso8601String(),
-        ];
-        $mosaic->update(['metadata' => $metadata]);
-
         if (!$force && $this->hasCurrentVerifiedWebCog($mosaic)) {
             $metadata = $this->normalizeMosaicMetadata($mosaic->fresh()->metadata);
             $metadata['web_cog_generation'] = [
@@ -1215,221 +1121,76 @@ private function recordWebCogGenerationFailure(
 }
 
 
-public function generatePreview(
-
-    Mosaic $mosaic,
-
-    AiService $ai
-
-)
-
+public function generatePreview(Mosaic $mosaic, AiService $ai)
 {
-
-    if ($mosaic->status !== 'ready') {
-
-
-
-        return redirect()
-
-            ->route('mosaics.index')
-
-            ->with(
-
-                'error',
-
-                'El ortomosaico debe estar inspeccionado antes de generar la vista previa.'
-
-            );
-
-    }
-
-
-
-
-
     try {
-
-
-
-        $result =
-
-            $ai->generateMosaicPreview(
-
-                $mosaic->uuid,
-
-                $mosaic->object_key
-
-            );
-
-
-
-
-
-        $metadata =
-
-            $mosaic->metadata
-
-            ?? [];
-
-
-
-
-
-        $metadata['preview'] = [
-
-
-
-            'width' =>
-
-                $result[
-
-                    'preview_width'
-
-                ] ?? null,
-
-
-
-            'height' =>
-
-                $result[
-
-                    'preview_height'
-
-                ] ?? null,
-
-
-
-            'size_bytes' =>
-
-                $result[
-
-                    'size_bytes'
-
-                ] ?? null,
-
-
-
-            'jpeg_quality' =>
-
-                $result[
-
-                    'jpeg_quality'
-
-                ] ?? null,
-
-
-
-            'processing_seconds' =>
-
-                $result[
-
-                    'processing_seconds'
-
-                ] ?? null,
-
-
-
-            'generated_at' =>
-
-                now()
-
-                    ->toIso8601String(),
-
-        ];
-
-
-
-
-
-        $mosaic->update([
-
-
-
-            'preview_object_key' =>
-
-                $result[
-
-                    'preview_object_key'
-
-                ],
-
-
-
-            'metadata' =>
-
-                $metadata,
-
-        ]);
-
-
-
-
-
-        return redirect()
-
-            ->route('mosaics.index')
-
-            ->with(
-
-                'success',
-
-                'Vista previa generada correctamente.'
-
-            );
-
-
-
-
-
+        $r=$this->queueMissingProducts($mosaic,true);
+        return redirect()->route('mosaics.index')->with($r['status']==='skipped'?'error':'success',
+            $r['status']==='queued'?'Productos faltantes registrados en la cola.':'No se registraron tareas adicionales; verifica el estado.');
     } catch (\Throwable $e) {
-
-
-
-        Log::error(
-
-            'Error generando preview de ortomosaico',
-
-            [
-
-                'mosaic_uuid' =>
-
-                    $mosaic->uuid,
-
-
-
-                'error' =>
-
-                    $e->getMessage(),
-
-            ]
-
-        );
-
-
-
-
-
-        return redirect()
-
-            ->route('mosaics.index')
-
-            ->with(
-
-                'error',
-
-                'No se pudo generar la vista previa: '
-
-                . $e->getMessage()
-
-            );
-
+        Log::error('No se pudo encolar preparación',['mosaic_uuid'=>$mosaic->uuid,'error'=>$e->getMessage()]);
+        return redirect()->route('mosaics.index')->with('error','No se pudieron encolar los productos faltantes.');
     }
-
 }
 
+public function processPreviewJob(Mosaic $mosaic, AiService $ai): void
+{
+    $claimed=$mosaic->getConnection()->transaction(function() use ($mosaic) {
+        $current=Mosaic::whereKey($mosaic->getKey())->lockForUpdate()->firstOrFail();
+        $metadata=$this->normalizeMosaicMetadata($current->metadata);
+        if ($current->status!=='ready' || data_get($metadata,'preview_generation.status')!=='queued') return false;
+        $metadata['preview_generation']=['status'=>'generating','started_at'=>now()->toIso8601String()];
+        $current->update(['status'=>'processing','metadata'=>$metadata]);
+        return true;
+    });
+    if (!$claimed) return;
+    try {
+        $mosaic->refresh();
+        $mosaic->loadMissing('project');
+        $expected="projects/{$mosaic->project->uuid}/mosaics/{$mosaic->uuid}/preview/overview.jpg";
+        $disk=Storage::disk('r2');
+        if ($mosaic->preview_object_key && $disk->exists($mosaic->preview_object_key)) {
+            $metadata=$this->normalizeMosaicMetadata($mosaic->metadata);
+        } else {
+            $r=$ai->generateMosaicPreview($mosaic->uuid,$mosaic->object_key);
+            if (($r['status']??null)!=='ok' || ($r['mosaic_uuid']??null)!==$mosaic->uuid
+                || ($r['source_object_key']??null)!==$mosaic->object_key || ($r['preview_object_key']??null)!==$expected
+                || !$disk->exists($expected) || (int)($r['size_bytes']??0)<=0
+                || $disk->size($expected)!==(int)$r['size_bytes']
+                || (int)($r['preview_width']??0)<=0 || (int)($r['preview_height']??0)<=0) {
+                throw new \RuntimeException('Vista previa no coincide con el contrato R2.');
+            }
+            $mosaic->refresh();
+            $metadata=$this->normalizeMosaicMetadata($mosaic->metadata);
+            $metadata['preview']=['width'=>$r['preview_width'],'height'=>$r['preview_height'],'size_bytes'=>$r['size_bytes'],
+                'jpeg_quality'=>$r['jpeg_quality']??null,'processing_seconds'=>$r['processing_seconds']??null,'generated_at'=>now()->toIso8601String()];
+            $mosaic->preview_object_key=$expected;
+        }
+        $metadata['preview_generation']=['status'=>'ok','finished_at'=>now()->toIso8601String()];
+        $mosaic->update(['metadata'=>$metadata,'status'=>'ready']);
+    } catch (\Throwable $e) {
+        Log::warning('Falló preview automática',['mosaic_uuid'=>$mosaic->uuid,'error'=>$e->getMessage()]);
+        $this->recordPreviewFailure($mosaic->getKey());
+        return;
+    }
+}
 
-
-
+public function recordPreviewFailure(int $id): void
+{
+    $mosaic=Mosaic::find($id);
+    if (!$mosaic) return;
+    $mosaic->getConnection()->transaction(function() use ($id) {
+        $m=Mosaic::whereKey($id)->lockForUpdate()->first();
+        if (!$m) return;
+        $metadata=$this->normalizeMosaicMetadata($m->metadata);
+        $stage=data_get($metadata,'preview_generation.status');
+        if (!in_array($stage,['queued','generating'],true)) return;
+        $metadata['preview_generation']=['status'=>'failed','finished_at'=>now()->toIso8601String()];
+        $update=['metadata'=>$metadata];
+        if ($stage==='generating' && $m->status==='processing') $update['status']='ready';
+        $m->update($update);
+    });
+}
 
 public function preview(
 
@@ -1955,9 +1716,10 @@ public function tilingPreview(
 
                 // Los jobs de COG usan mosaic-long y pueden seguir activos aunque el mosaico esté ready.
                 $cogStatus = data_get($metadata, 'web_cog_generation.status');
-                if (in_array($cogStatus, ['queued', 'generating'], true)) {
+                if (in_array($cogStatus, ['queued', 'generating'], true)
+                    || in_array(data_get($metadata,'preview_generation.status'),['queued','generating'],true)) {
                     throw new \RuntimeException(
-                        'El COG figura en cola/generación. Comprueba y cancela primero ese trabajo de mosaic-long.'
+                        'Existen derivados en cola/generación. Comprueba primero los trabajos de mosaic-long.'
                     );
                 }
 

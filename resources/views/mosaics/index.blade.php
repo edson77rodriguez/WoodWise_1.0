@@ -518,6 +518,15 @@
             .technical-grid { grid-template-columns: 1fr; }
             .section-header { flex-direction: column; }
         }
+        .auto-sync{display:inline-flex;align-items:center;gap:7px;font-size:11px;font-weight:700;color:var(--forest);padding:7px 10px;background:var(--forest-soft);border-radius:999px}
+        .auto-sync::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+        .auto-sync.warn{color:var(--amber);background:var(--amber-soft)}
+        .product-state{display:flex;gap:5px;flex-wrap:wrap;margin-top:4px}
+        .product-state span{font-size:9px;border:1px solid var(--border);border-radius:6px;padding:3px 6px;color:var(--muted)}
+        .product-state .ok{background:var(--forest-soft);color:var(--forest-dark)}
+        .product-state .pending{background:var(--amber-soft);color:var(--amber)}
+        .product-state .bad{background:var(--red-soft);color:var(--red)}
+        .auto-notice{font-size:10px;color:var(--amber);line-height:1.45;max-width:240px}
     </style>
 </head>
 <body>
@@ -527,9 +536,11 @@
 
     $readyMosaics = $mosaics->where('status', 'ready')->count();
 
-    $preparingMosaics = $mosaics->whereIn('status', [
-        'uploading', 'uploaded', 'inspecting', 'processing'
-    ])->count();
+    $isPreparing = fn($m) => in_array($m->status,['uploading','uploaded','inspecting','processing'],true)
+        || in_array(data_get($m->metadata,'preview_generation.status'),['queued','generating'],true)
+        || in_array(data_get($m->metadata,'web_cog_generation.status'),['queued','generating'],true);
+    $preparingMosaics = $mosaics->filter($isPreparing)->count();
+    $readyMosaics = $mosaics->filter(fn($m) => $m->status==='ready' && !$isPreparing($m))->count();
 
     $failedMosaics = $mosaics->where('status', 'failed')->count();
 
@@ -736,7 +747,7 @@
                 <h2 class="section-title">Ortomosaicos registrados</h2>
                 <div class="section-desc">Consulta disponibilidad, propiedades del raster y evidencias de preparación técnica antes de la inferencia.</div>
             </div>
-            <span class="section-desc">{{ $totalMosaics }} registro{{ $totalMosaics === 1 ? '' : 's' }}</span>
+            <span class="auto-sync" id="mosaicAutoSync" role="status">Preparación automática · seguimiento activo</span>
         </div>
 
         @if($mosaics->isEmpty())
@@ -812,6 +823,23 @@
                         $uncoveredValidPixels = data_get($tilingPreviewMetadata, 'coverage.uncovered_valid_pixels');
                         $meanValidFraction = data_get($tilingPreviewMetadata, 'summary.valid_fraction.mean');
 
+                        $ps = data_get($mosaic->metadata,'preview_generation.status');
+                        $cs = data_get($mosaic->metadata,'web_cog_generation.status');
+                        $isActive = in_array($mosaic->status,['inspecting','processing'],true)
+                            || in_array($ps,['queued','generating'],true) || in_array($cs,['queued','generating'],true);
+                        $hasCog = (bool)data_get($mosaic->metadata,'web_cog.verified') && !empty(data_get($mosaic->metadata,'web_cog.object_key'));
+                        $productLabel = fn($state,$available) => match($state) {
+                            'queued'=>'En cola','generating'=>'Generando','failed'=>'Incidencia',default=>$available?'Disponible':'Pendiente',
+                        };
+                        $productClass = fn($state,$available) => match($state) {
+                            'queued','generating'=>'pending','failed'=>'bad',default=>$available?'ok':'',
+                        };
+                        if ($isActive && $mosaic->status==='ready') {
+                            $statusGroup='preparing'; $statusText='Preparando derivados'; $badgeClass='badge-processing';
+                            $nextActionText='Trabajos registrados en la cola';
+                        }
+                        if ($mosaic->status==='inspecting' && data_get($mosaic->metadata,'inspection_queue.status')==='queued') $nextActionText='Inspección en cola';
+                        if ($mosaic->status==='ready' && !$isActive && (!$hasCog || !$hasPreview)) $nextActionText='Fuente inspeccionada · derivados pendientes';
                         $qaChecks = [
                             $mosaic->status === 'ready',
                             !empty($mosaic->crs),
@@ -828,6 +856,9 @@
                     <article
                         class="mosaic-row"
                         data-mosaic-row
+                        data-mosaic-id="{{ $mosaic->uuid }}"
+                        data-active="{{ $isActive ? '1' : '0' }}"
+                        data-revision="{{ hash('sha256', json_encode($mosaic->getAttributes(), JSON_INVALID_UTF8_SUBSTITUTE)) }}"
                         data-status="{{ $statusGroup }}"
                         data-search="{{ strtolower(($mosaic->original_name ?? '') . ' ' . ($mosaic->project?->name ?? '')) }}"
                     >
@@ -904,6 +935,16 @@
                             <div class="status-stack">
                                 <span class="badge {{ $badgeClass }}">{{ $statusText }}</span>
                                 <div class="status-next">{{ $nextActionText }}</div>
+                                <div class="product-state">
+                                    <span class="{{ $productClass($ps,$hasPreview) }}">RGB · {{ $productLabel($ps,$hasPreview) }}</span>
+                                    <span class="{{ $productClass($cs,$hasCog) }}">COG · {{ $productLabel($cs,$hasCog) }}</span>
+                                </div>
+                                @if(data_get($mosaic->metadata,'duplicate_check.status')==='match')
+                                    <div class="auto-notice">SHA-256 coincide con otro registro del proyecto. Se conserva el original.</div>
+                                @endif
+                                @if($ps==='failed' || $cs==='failed' || data_get($mosaic->metadata,'preparation_queue.status')==='failed')
+                                    <div class="auto-notice">Preparación incompleta. Usa «Completar preparación» cuando el motor esté disponible.</div>
+                                @endif
                             </div>
 
                             <div class="qa-block">
@@ -921,7 +962,7 @@
                                         @csrf
                                         <button type="submit" class="btn btn-primary btn-small">Inspeccionar</button>
                                     </form>
-                                @elseif($mosaic->status === 'ready')
+                                @elseif($mosaic->status === 'ready' && !$isActive)
                                     @if(\Illuminate\Support\Facades\Route::has('analysis.index'))
                                         <a href="{{ route('analysis.index', ['mosaic' => $mosaic->uuid]) }}" class="btn btn-primary btn-small">Analizar con IA</a>
                                     @endif
@@ -932,11 +973,11 @@
                                 <div class="action-menu">
                                     <button type="button" class="btn btn-outline btn-small menu-toggle" data-menu-toggle aria-label="Más acciones">•••</button>
                                     <div class="menu-panel">
-                                        @if($mosaic->status === 'ready')
-                                            @if(!$hasPreview && \Illuminate\Support\Facades\Route::has('mosaics.preview.generate'))
+                                        @if($mosaic->status === 'ready' && !$isActive)
+                                            @if((!$hasPreview || !$hasCog || $ps==='failed' || $cs==='failed') && \Illuminate\Support\Facades\Route::has('mosaics.preview.generate'))
                                                 <form method="POST" action="{{ route('mosaics.preview.generate', $mosaic->uuid) }}">
                                                     @csrf
-                                                    <button type="submit" class="menu-item">Generar vista previa</button>
+                                                    <button type="submit" class="menu-item">Completar preparación</button>
                                                 </form>
                                             @elseif($hasPreview && \Illuminate\Support\Facades\Route::has('mosaics.preview'))
                                                 <a href="{{ route('mosaics.preview', $mosaic->uuid) }}" target="_blank" rel="noopener" class="menu-item">Abrir vista previa</a>
@@ -959,7 +1000,7 @@
                                             @php
                                                 $cleanupFailed = data_get($mosaic->metadata, 'cleanup.status') === 'failed';
                                                 $cleanupScope = data_get($mosaic->metadata, 'cleanup.scope');
-                                                $deletionLocked = in_array($mosaic->status, ['uploading', 'inspecting', 'processing']) && !$cleanupFailed;
+                                                $deletionLocked = ($isActive || $mosaic->status==='uploading') && !$cleanupFailed;
                                             @endphp
                                             @if($deletionLocked)
                                                 <button type="button" class="menu-item menu-item-danger" disabled title="Existe una tarea activa.">Limpieza bloqueada (en proceso)</button>
@@ -1302,7 +1343,7 @@
             }
 
             setStage('done');
-            updateProgress(100, 'Ortomosaico almacenado correctamente.', file.size, file.size, 'Completado');
+            updateProgress(100, complete.message || 'Ortomosaico almacenado. Preparación registrada.', file.size, file.size, 'Carga completada');
             if (statusBox) statusBox.style.color = '#177245';
 
             setTimeout(() => window.location.reload(), 900);
@@ -1392,7 +1433,7 @@
     /* Explorer filters */
     const searchInput = document.getElementById('mosaicSearch');
     const filterButtons = document.querySelectorAll('[data-filter]');
-    const rows = Array.from(document.querySelectorAll('[data-mosaic-row]'));
+    let rows = Array.from(document.querySelectorAll('[data-mosaic-row]'));
     const resultsCount = document.getElementById('resultsCount');
     const noResults = document.getElementById('noResults');
     let currentFilter = 'all';
@@ -1422,7 +1463,8 @@
     });
 
     /* Action menus */
-    document.querySelectorAll('[data-menu-toggle]').forEach(toggle => {
+    function bindMenus(root) {
+    root.querySelectorAll('[data-menu-toggle]').forEach(toggle => {
         toggle.addEventListener('click', event => {
             event.stopPropagation();
             const menu = toggle.closest('.action-menu');
@@ -1436,14 +1478,16 @@
             menu?.closest('.mosaic-row')?.classList.toggle('menu-expanded', menu?.classList.contains('open'));
         });
     });
+    }
     document.addEventListener('click', () => {
         document.querySelectorAll('.action-menu.open').forEach(menu => {
             menu.classList.remove('open');
             menu.closest('.mosaic-row')?.classList.remove('menu-expanded');
         });
     });
-    document.querySelectorAll('.menu-panel').forEach(panel => panel.addEventListener('click', event => event.stopPropagation()));
-
+    function bindPanels(root) {
+    root.querySelectorAll('.menu-panel').forEach(panel => panel.addEventListener('click', event => event.stopPropagation()));
+    }
     /* Delete mosaic modal */
     const deleteModal = document.getElementById('deleteMosaicModal');
     const deleteForm = document.getElementById('deleteMosaicForm');
@@ -1475,7 +1519,8 @@
         }
     }
 
-    document.querySelectorAll('[data-delete-mosaic]').forEach(deleteButton => {
+    function bindDelete(root) {
+    root.querySelectorAll('[data-delete-mosaic]').forEach(deleteButton => {
         deleteButton.addEventListener('click', () => {
             if (!deleteModal || !deleteForm) return;
 
@@ -1519,7 +1564,7 @@
             document.body.classList.add('modal-open');
         });
     });
-
+    }
     document.querySelectorAll('[data-delete-close]').forEach(closeDeleteButton => {
         closeDeleteButton.addEventListener('click', closeDeleteModal);
     });
@@ -1553,7 +1598,8 @@
     });
 
     /* Technical panels */
-    document.querySelectorAll('[data-details-toggle]').forEach(buttonDetails => {
+    function bindDetails(root) {
+    root.querySelectorAll('[data-details-toggle]').forEach(buttonDetails => {
         buttonDetails.addEventListener('click', () => {
             const panel = document.getElementById(buttonDetails.dataset.detailsToggle);
             panel?.classList.toggle('open');
@@ -1561,14 +1607,15 @@
             if (panel?.classList.contains('open')) panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         });
     });
-    document.querySelectorAll('[data-close-details]').forEach(closeButton => {
+    root.querySelectorAll('[data-close-details]').forEach(closeButton => {
         closeButton.addEventListener('click', () => {
             document.getElementById(closeButton.dataset.closeDetails)?.classList.remove('open');
         });
     });
-
+    }
     /* Copy checksum */
-    document.querySelectorAll('[data-copy]').forEach(copyButton => {
+    function bindCopy(root) {
+    root.querySelectorAll('[data-copy]').forEach(copyButton => {
         copyButton.addEventListener('click', async () => {
             try {
                 await navigator.clipboard.writeText(copyButton.dataset.copy);
@@ -1580,6 +1627,50 @@
             }
         });
     });
+    }
+    function bindMosaicRow(root) {
+        bindMenus(root); bindPanels(root); bindDelete(root); bindDetails(root); bindCopy(root);
+    }
+    bindMosaicRow(document);
+    const syncLabel=document.getElementById('mosaicAutoSync');
+    let leaving=false;
+    document.addEventListener('submit',()=>{leaving=true;});
+    window.addEventListener('pageshow',()=>{leaving=false;});
+    function busyUI(){
+        return leaving || document.hidden || button?.disabled || document.querySelector('.action-menu.open,.technical-panel.open,.delete-modal.open');
+    }
+    async function pollMosaics(){
+        const active=rows.some(r=>r.dataset.active==='1');
+        if(!active){if(syncLabel)syncLabel.textContent='Preparación automática · al día';return;}
+        try {
+            if(busyUI())return;
+            const url=new URL(window.location.href); url.searchParams.set('_sigmad_poll',String(Date.now()));
+            const res=await fetch(url,{credentials:'same-origin',cache:'no-store',headers:{'Accept':'text/html'}});
+            if(!res.ok)throw Error('HTTP '+res.status);
+            const doc=new DOMParser().parseFromString(await res.text(),'text/html');
+            const freshRows=Array.from(doc.querySelectorAll('[data-mosaic-row]'));
+            if(!doc.getElementById('mosaicExplorer') || !freshRows.length)throw Error('Sesión o vista no disponible');
+            if(busyUI())return;
+            const freshById=new Map(freshRows.map(r=>[r.dataset.mosaicId,r]));
+            // Sólo se actualizan registros existentes: no sustituir formularios ni modal global.
+            for(const old of rows){
+                const next=freshById.get(old.dataset.mosaicId);
+                if(next && old.dataset.revision!==next.dataset.revision){
+                    const inserted=document.importNode(next,true);
+                    old.replaceWith(inserted);bindMosaicRow(inserted);
+                }
+            }
+            rows=Array.from(document.querySelectorAll('[data-mosaic-row]'));
+            const currentStats=document.querySelectorAll('.summary-strip .summary-value');
+            const newStats=doc.querySelectorAll('.summary-strip .summary-value');
+            if(currentStats.length===newStats.length)currentStats.forEach((el,i)=>el.textContent=newStats[i].textContent);
+            applyExplorerFilters();
+            if(syncLabel){syncLabel.classList.remove('warn');syncLabel.textContent=rows.some(r=>r.dataset.active==='1')?'Preparación automática · actualizada':'Preparación automática · al día';}
+        } catch(e){if(syncLabel){syncLabel.classList.add('warn');syncLabel.textContent='Consulta temporalmente no disponible';}}
+        finally {if(rows.some(r=>r.dataset.active==='1'))setTimeout(pollMosaics,10000);}
+    }
+    if(rows.some(r=>r.dataset.active==='1'))setTimeout(pollMosaics,10000);
+    else if(syncLabel)syncLabel.textContent='Preparación automática · al día';
 </script>
 </body>
 </html>

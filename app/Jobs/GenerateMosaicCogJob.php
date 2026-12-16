@@ -34,14 +34,20 @@ class GenerateMosaicCogJob implements ShouldQueue
     {
         $mosaic = Mosaic::find($this->mosaicId);
         if (!$mosaic) return;
-        $metadata = is_array($mosaic->metadata) ? $mosaic->metadata : [];
-        $metadata['web_cog_generation'] = [
-            'status' => 'failed', 'error' => $exception?->getMessage(),
-            'attempted_at' => now()->toIso8601String(),
-        ];
-        $update = ['metadata' => $metadata];
-        if ($mosaic->status === 'processing') $update['status'] = 'ready';
-        $mosaic->update($update);
+        $mosaic->getConnection()->transaction(function () {
+            $current = Mosaic::whereKey($this->mosaicId)->lockForUpdate()->first();
+            if (!$current) return;
+            $metadata = is_array($current->metadata) ? $current->metadata : [];
+            $stage = data_get($metadata,'web_cog_generation.status');
+            if (!in_array($stage,['queued','generating'],true)) return;
+            $metadata['web_cog_generation'] = [
+                'status'=>'failed','error'=>'Job interrupted or timed out',
+                'attempted_at'=>now()->toIso8601String(),
+            ];
+            $update=['metadata'=>$metadata];
+            if ($stage==='generating' && $current->status==='processing') $update['status']='ready';
+            $current->update($update);
+        });
         \Illuminate\Support\Facades\Log::warning('Job de COG falló', [
             'mosaic_id' => $this->mosaicId,
             'error' => $exception?->getMessage(),
