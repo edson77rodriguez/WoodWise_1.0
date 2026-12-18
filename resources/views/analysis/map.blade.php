@@ -2285,6 +2285,7 @@
         @include('analysis.partials.b10-theme-styles')
         @include('analysis.partials.b10-dashboard-styles')
         @include('analysis.partials.b10-zone-styles')
+        @include('analysis.partials.b10-workspace-styles')
     </style>
 </head>
 
@@ -2534,8 +2535,19 @@
                         </button>
                     </div>
                 </div>
-                <div class="layer-switch">
-                  <div class="toolbar-caption">Capas cartográficas</div>
+                <div class="layer-switch b103-layers">
+                  <div class="b103-layer-head">
+                    <button id="b103-layers-toggle" type="button" aria-expanded="false" aria-controls="b103-layer-body" class="b103-layer-toggle" title="Mostrar u ocultar capas cartográficas">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5" stroke-linejoin="round"/></svg>
+                      <span>Capas cartográficas <small id="b103-layer-summary">Segmentación original</small></span>
+                      <svg class="b103-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                    </button>
+                    @if($isB07)
+                    <button id="b103-stats" class="b103-quick" type="button" title="Abrir estadísticas" aria-label="Abrir estadísticas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 20h16M6 16v-5m6 5V4m6 12V8" stroke-linecap="round"/></svg></button>
+                    <button id="b103-cancel-draw" class="b103-quick" type="button" hidden title="Cancelar dibujo">Cancelar</button>
+                    @endif
+                  </div>
+                  <div id="b103-layer-body" class="b103-layer-body" hidden>
                   <div id="raster-status" role="status" aria-live="polite" style="font-size:10px;color:#d6efe3;line-height:1.4;max-width:270px;margin:0 4px 5px">Comprobando fondo RGB…</div>
                   <div class="tool-group">
                     @if(($cogAvailable ?? false) || $previewAvailable)
@@ -2563,6 +2575,7 @@
                     @if($isB07)
                         @include('analysis.partials.b10-theme-controls')
                     @endif
+                  </div>
                 </div>
             </div>
 
@@ -2799,6 +2812,7 @@
                     <h2 class="panel-title">Lectura científica</h2>
                 </div>
 
+                <button id="b103-inspector-wide" class="b103-wide" type="button" aria-pressed="false" title="Ampliar o reducir inspector">Ampliar</button>
                 <button id="close-inspector-mobile" class="panel-close" type="button" aria-label="Cerrar inspector">×</button>
             </div>
 
@@ -4148,7 +4162,7 @@
             <div class="section-label">Forest Intelligence · B08</div>
             <div class="warning-note"><strong>Modo estricto: abstención.</strong> Especie e individualidad no confirmadas.</div>
             <div class="property-list">${propertyRow('Área de copa verificada', formatMetric(row.area,'m²',3))}</div><details class="method-note"><summary>Restricciones y evidencia (${blockers.length})</summary><ul style="margin:6px 0;padding-left:17px;text-align:left;overflow-wrap:normal;">${blockers.map(v=>`<li>${escapeHtml(v)}</li>`).join('')}</ul></details>
-            ${row.values ? `<div class="badges"><span class="badge badge-review">Escenario hipotético · Pinus lawsonii</span></div><div class="property-list">${Object.entries(labels).map(([key,[label,unit,precision]])=>propertyRow(label, formatMetric(row.values[key],unit,precision))).join('')}</div><div class="method-note">No es inventario confirmado. Incertidumbre no calibrada; equivalencia metodológica pendiente. CO₂ almacenado, no captura anual.</div>` : `<div class="method-note">${escapeHtml(row.scenario ? 'Excluido del escenario: '+exclusions : 'Escenario no evaluado.')}</div>`}
+            ${row.values ? `<div class="badges"><span class="badge badge-review">Escenario hipotético · Pinus lawsonii</span></div><div class="b103-tree-kpis">${['dap_cm','altura_m','volumen_m3','carbono_kg'].map(key=>{const [label,unit,precision]=labels[key];return `<div><span>${escapeHtml(label)}</span><strong>${escapeHtml(formatMetric(row.values[key],unit,precision))}</strong></div>`;}).join('')}</div><details class="b103-tree-details"><summary>Ver las nueve variables dasométricas</summary><div class="property-list">${Object.entries(labels).map(([key,[label,unit,precision]])=>propertyRow(label, formatMetric(row.values[key],unit,precision))).join('')}</div></details><div class="method-note">No es inventario confirmado. Incertidumbre no calibrada; equivalencia metodológica pendiente. CO₂ almacenado, no captura anual.</div>` : `<div class="method-note">${escapeHtml(row.scenario ? 'Excluido del escenario: '+exclusions : 'Escenario no evaluado.')}</div>`}
         </div>`;
     }
 
@@ -4230,6 +4244,8 @@
                 </div>
             </div>
 
+            ${b08Section(feature)}
+
             <div class="section-block">
                 <div class="section-label">Evidencia IA</div>
                 <div class="property-list">
@@ -4272,8 +4288,6 @@
                     ${propertyRow('Regla de decisión', readableValue(feature.get('decision_rule')))}
                 </div>
             </div>
-
-            ${b08Section(feature)}
 
             ${conflictAlert}
 
@@ -5201,6 +5215,7 @@
     initializeCogLayer();
     @include('analysis.partials.b10-zone-ui')
     loadGeoJson();
+    @include('analysis.partials.b10-workspace-ui')
 })();
 </script>
 
