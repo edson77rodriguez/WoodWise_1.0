@@ -4,7 +4,7 @@ namespace App\Services;
 
 use RuntimeException;
 
-/** Small OpenXML workbook writer tailored to audited SIGMAD exports. */
+/** Conservative OpenXML workbook writer tailored to audited SIGMAD exports (R102). */
 final class SigmadB11XlsxWriter
 {
     public const STYLE_NORMAL=0, STYLE_TITLE=1, STYLE_SECTION=2, STYLE_HEADER=3, STYLE_LABEL=4,
@@ -78,7 +78,7 @@ final class SigmadB11XlsxWriter
     {
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<numFmts count="2"><numFmt numFmtId="164" formatCode="#\,##0.0000"/><numFmt numFmtId="165" formatCode="#\,##0.00000"/></numFmts>
+<numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0.0000"/><numFmt numFmtId="165" formatCode="#,##0.00000"/></numFmts>
 <fonts count="5">
 <font><sz val="10"/><name val="Aptos"/><family val="2"/></font>
 <font><b/><sz val="18"/><color rgb="FFFFFFFF"/><name val="Aptos Display"/></font>
@@ -104,6 +104,107 @@ final class SigmadB11XlsxWriter
 </cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="0"/><tableStyles count="0" defaultTableStyle="TableStyleMedium2" defaultPivotStyle="PivotStyleLight16"/>
 </styleSheet>';
+    }
+
+    /**
+     * Validate the exact XLSX bytes produced by this writer before HTTP delivery.
+     * R102 archives are STORE-only, allowing deterministic CRC and XML checks
+     * without ext-zip. Returns metadata useful for logging/diagnostics.
+     *
+     * @return array{size:int,sha256:string,entries:int,sheets:int}
+     */
+    public static function validateFile(string $path, ?int $expectedSheets = null): array
+    {
+        clearstatcache(true, $path);
+        if (!is_file($path) || ($size = filesize($path)) === false || $size < 2500) {
+            throw new RuntimeException('B11: XLSX ausente o demasiado pequeño');
+        }
+        $raw = @file_get_contents($path);
+        if (!is_string($raw) || strlen($raw) !== $size) {
+            throw new RuntimeException('B11: no se pudo releer XLSX generado');
+        }
+        if (!str_starts_with($raw, "PK\x03\x04") || strrpos($raw, "PK\x05\x06") === false) {
+            throw new RuntimeException('B11: contenedor ZIP/OpenXML inválido');
+        }
+
+        $entries = [];
+        $offset = 0;
+        $length = strlen($raw);
+        while ($offset + 4 <= $length && substr($raw, $offset, 4) === "PK\x03\x04") {
+            if ($offset + 30 > $length) {
+                throw new RuntimeException('B11: cabecera ZIP local truncada');
+            }
+            $h = unpack('Vsig/vversion/vflags/vmethod/vtime/vdate/Vcrc/Vcsize/Vusize/vnlen/velen', substr($raw, $offset, 30));
+            if (!is_array($h) || (int)($h['sig'] ?? 0) !== 0x04034b50 || (int)($h['method'] ?? -1) !== 0) {
+                throw new RuntimeException('B11: método ZIP incompatible');
+            }
+            $nameLength = (int)$h['nlen'];
+            $extraLength = (int)$h['elen'];
+            $compressedSize = (int)$h['csize'];
+            $nameStart = $offset + 30;
+            $dataStart = $nameStart + $nameLength + $extraLength;
+            $dataEnd = $dataStart + $compressedSize;
+            if ($dataEnd > $length) {
+                throw new RuntimeException('B11: entrada ZIP truncada');
+            }
+            $name = substr($raw, $nameStart, $nameLength);
+            $data = substr($raw, $dataStart, $compressedSize);
+            if ($name === '' || isset($entries[$name])) {
+                throw new RuntimeException('B11: entrada ZIP inválida o duplicada');
+            }
+            $crcActual = strtolower(hash('crc32b', $data));
+            $crcExpected = strtolower(str_pad(dechex((int)$h['crc'] & 0xffffffff), 8, '0', STR_PAD_LEFT));
+            if ($crcActual !== $crcExpected) {
+                throw new RuntimeException('B11: CRC ZIP inconsistente en '.$name);
+            }
+            $entries[$name] = $data;
+            $offset = $dataEnd;
+        }
+
+        $required = ['[Content_Types].xml','_rels/.rels','xl/workbook.xml','xl/_rels/workbook.xml.rels','xl/styles.xml','docProps/core.xml','docProps/app.xml'];
+        foreach ($required as $name) {
+            if (!array_key_exists($name, $entries)) {
+                throw new RuntimeException('B11: componente OpenXML faltante: '.$name);
+            }
+        }
+
+        $sheetCount = 0;
+        foreach (array_keys($entries) as $name) {
+            if (preg_match('#^xl/worksheets/sheet\d+\.xml$#', $name)) {
+                $sheetCount++;
+            }
+        }
+        if ($expectedSheets !== null && $sheetCount !== $expectedSheets) {
+            throw new RuntimeException('B11: número de hojas XLSX inesperado');
+        }
+
+        $xmlNames = array_filter(array_keys($entries), static fn(string $name): bool => str_ends_with($name, '.xml'));
+        if (class_exists(\DOMDocument::class)) {
+            $previous = libxml_use_internal_errors(true);
+            foreach ($xmlNames as $name) {
+                $dom = new \DOMDocument();
+                if (!$dom->loadXML($entries[$name], LIBXML_NONET | LIBXML_NOBLANKS)) {
+                    libxml_clear_errors();
+                    libxml_use_internal_errors($previous);
+                    throw new RuntimeException('B11: XML inválido en '.$name);
+                }
+            }
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
+        } else {
+            foreach ($xmlNames as $name) {
+                if (!str_starts_with(ltrim($entries[$name]), '<?xml')) {
+                    throw new RuntimeException('B11: XML no reconocible en '.$name);
+                }
+            }
+        }
+
+        return [
+            'size' => $size,
+            'sha256' => hash_file('sha256', $path),
+            'entries' => count($entries),
+            'sheets' => $sheetCount,
+        ];
     }
 
     public function save(string $path,array $properties=[]): void

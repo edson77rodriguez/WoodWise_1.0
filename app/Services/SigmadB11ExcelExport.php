@@ -9,7 +9,7 @@ use RuntimeException;
 /** Professional, auditable XLSX export. Reads persisted B08 data only; no inference or R2 calls. */
 final class SigmadB11ExcelExport
 {
-    public const VERSION='B11-XLSX-R101';
+    public const VERSION='B11-XLSX-R102';
 
     public function __construct(private readonly SigmadB08Service $b08) {}
 
@@ -38,7 +38,7 @@ final class SigmadB11ExcelExport
         return ($candidate['estado_escenario']??null)==='ESTIMACION_CONDICIONADA' && is_array($candidate['estimaciones_condicionadas']??null);
     }
 
-    /** @return array{path:string,filename:string,rows:int,mode:string} */
+    /** @return array{path:string,filename:string,rows:int,mode:string,size:int,sha256:string} */
     public function make(AnalysisJob $job,?int $actorUserId=null): array
     {
         $job->loadMissing('mosaic.project','artifacts');
@@ -177,7 +177,7 @@ final class SigmadB11ExcelExport
         $short=substr(str_replace('-','',$analysisUuid),0,12);
         $filename='SIGMAD_Forest_Intelligence_'.$short.'_'.now()->format('Ymd_His').'.xlsx';
         $book->save($path,['title'=>'SIGMAD Forest Intelligence · '.$analysisUuid]);
-        if (!is_file($path) || filesize($path)<3000) throw new RuntimeException('B11: archivo XLSX no generado');
-        return ['path'=>$path,'filename'=>$filename,'rows'=>count($candidates),'mode'=>$mode];
+        $verified=SigmadB11XlsxWriter::validateFile($path,6);
+        return ['path'=>$path,'filename'=>$filename,'rows'=>count($candidates),'mode'=>$mode,'size'=>$verified['size'],'sha256'=>$verified['sha256']];
     }
 }
