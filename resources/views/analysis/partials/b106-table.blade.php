@@ -2,6 +2,7 @@
     <details id="b106-details">
         <summary><span>FOREST DATA EXPLORER · B106<strong>Tabla dasométrica</strong></span><span class="b106-summary-icon" aria-hidden="true">⌄</span></summary>
         <p class="b106-note">Consulta candidatos y localiza sus copas. Las cifras condicionadas suponen <em>Pinus lawsonii</em>; no son un inventario confirmado.</p>
+        <div class="b11-export-actions" style="margin:0 0 10px"><a class="b11-export-btn" href="{{ route('analysis.b11.xlsx', ['analysisUuid' => $job->uuid]) }}">Exportar esta evaluación a Excel</a></div>
         <div class="b106-controls">
             <label>Buscar ID<input id="b106-search" type="search" placeholder="Identificador de copa" maxlength="160"></label>
             <label>Alcance<select id="b106-scope"><option value="visible">Visibles en mapa</option><option value="all">Todos los candidatos</option></select></label>

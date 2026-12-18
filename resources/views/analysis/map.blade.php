@@ -2288,6 +2288,7 @@
         @include('analysis.partials.b10-workspace-styles')
         @include('analysis.partials.b10-estimates-styles')
         @include('analysis.partials.b106-table-styles')
+        @include('analysis.partials.b11-export-styles')
     </style>
 </head>
 
@@ -2553,6 +2554,7 @@
                     @if($isB07)
                     <button id="b103-stats" class="b103-quick" type="button" title="Abrir estadísticas" aria-label="Abrir estadísticas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 20h16M6 16v-5m6 5V4m6 12V8" stroke-linecap="round"/></svg></button>
                     <button id="b106-open" class="b103-quick" type="button" title="Abrir tabla dasométrica" aria-label="Abrir tabla dasométrica"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M10 9v11"/></svg></button>
+                    <a class="b103-quick b11-export-quick" href="{{ route('analysis.b11.xlsx', ['analysisUuid' => $job->uuid]) }}" title="Exportar Excel profesional" aria-label="Exportar Excel profesional"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 2h9l4 4v16H6z"/><path d="M15 2v5h5M9 11l6 6m0-6-6 6"/></svg></a>
                     <button id="b103-cancel-draw" class="b103-quick" type="button" hidden title="Cancelar dibujo">Cancelar</button>
                     @endif
                   </div>
@@ -2854,6 +2856,7 @@
 
         <div id="inspector-analysis" class="inspector-body" hidden>
             @if($isB07)
+                @include('analysis.partials.b11-export')
                 @include('analysis.partials.b106-table')
                 @include('analysis.partials.b10-dashboard')
                 @include('analysis.partials.b08-summary', ['b08' => $b08 ?? []])
