@@ -1,0 +1,20 @@
+# SIGMAD B10 · Mapas temáticos R1.0.0
+
+## Alcance
+Ampliación exclusivamente visual del mapa B07 existente sobre WoodWise B08 R101 + B09 R100. No requiere migraciones, API nueva, Colab, GPU, R2 ni entrenamientos. No modifica Forest Vision, SIGMAD V4, controladores, permisos, resultados ni B09. Los atributos provienen de la vista sanitizada y verificada del servicio B08. No se realiza inferencia en el navegador.
+
+Capas: DAP (cm), altura (m), volumen (m³), biomasa de fuste y ramas (kg), carbono almacenado (kg C), CO₂ equivalente almacenado (kg CO₂e), elegibilidad. Segmentación original sigue siendo el modo inicial. Los colores cuantitativos corresponden exclusivamente a estimaciones condicionadas de un escenario autorizado, nunca al modo estricto. No son probabilidades ni confianza. Gris discontinuo = sin estimación compatible; en elegibilidad, turquesa = incluido en escenario, ámbar = excluido, gris = abstención estricta o ausencia de correspondencia según leyenda. Las alertas originales pueden resaltarse sobre los temas mediante el botón Alertas. La selección de copa conserva el estilo de selección existente.
+
+Cinco intervalos de igual amplitud definidos sobre todos los candidatos compatibles de la ejecución; último intervalo incluye el máximo; una clase si todos los valores son iguales. Las escalas no cambian al filtrar, y no son comparables automáticamente entre análisis. Los conteos visibles sí se actualizan. Se exige correspondencia de IDs únicos y área numérica compatible; ante discrepancia individual se omite el valor, ante catálogo incompatible se desactivan los temas. Sin escenario, los temas cuantitativos están deshabilitados; puede verse elegibilidad estricta si hay evaluación. No se generan totales por hectárea. El PNG existente exporta únicamente la segmentación original o el mosaico, sin colores temáticos: B11 deberá añadir leyenda, alcance, unidades y trazabilidad al exportar temas.
+
+## Instalación manual
+1. Copiar solo `B10_R100_BASE_SHA256.txt` a raíz del proyecto y ejecutar `sha256sum -c B10_R100_BASE_SHA256.txt` ANTES de sustituir archivos. Si falla algún hash, detenerse y conservar el archivo actual para conciliar. El hash de `b08-summary.blade.php` corresponde a B09 ya instalado, no a B08.
+2. Respaldar `resources/views/analysis/map.blade.php` (único archivo existente sustituido). Colocar archivos del ZIP respetando rutas. No reemplazar directorios completos.
+3. Ejecutar `sha256sum -c SHA256SUMS_B10.txt`, `php tests/sigmad/b08-contract-check.php`, `php tests/sigmad/b09-inventory-check.php`. Si Node.js está disponible, `node tests/sigmad/b10-theme-check.cjs` (no requiere npm). Opcionalmente recibe como argumento un GeoJSON histórico local para usar sus propiedades. Después, `php artisan view:clear` y `php artisan view:cache`.
+4. Abrir mapa histórico be6f566c-07ff-415a-8575-4de4c8126f79 y refrescar navegador. Debe aparecer selector Inteligencia forestal B10 dentro de Capas cartográficas. Elegir DAP, altura, volumen y demás variables; sin filtros, 10 con valor y 8 sin valor. En elegibilidad, 10 incluidos y 8 excluidos. Activar filtros, comprobar que el rango no cambia. Seleccionar copa y comprobar inspector. Volver a segmentación original y verificar filtros, GPS, zoom, PNG y panel B09. En móvil comprobar que el selector no cubra el mapa de forma excesiva. Probar otro análisis sin escenario: cuantitativas desactivadas.
+
+## Validación realizada antes de entrega
+B08 16/16 y B09 27/27 en PHP; B10 21/21 en Node.js con fixture y nuevamente con GeoJSON real (18 candidatos). Sintaxis del JavaScript de la vista expandida comprobada con valores de Blade sustituidos. No se ejecutó Laravel completo, navegador con OpenLayers real ni servidor Hostinger en este entorno. Validación visual y funcional en el alojamiento pendiente. Automatización B08/Cron no se cambia ni se certifica con esta actualización.
+
+## Reversión
+Restaurar map.blade.php desde respaldo, eliminar solo los tres parciales B10 si se desea, limpiar y recachear vistas. No hay cambios de base de datos.

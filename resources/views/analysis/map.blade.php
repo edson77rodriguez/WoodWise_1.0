@@ -2282,6 +2282,7 @@
             #png-export-panel { position: fixed; top: 167px; right: 9px; max-height: 66dvh;
                 overflow-y: auto; width: min(310px, calc(100vw - 18px)); }
         }
+        @include('analysis.partials.b10-theme-styles')
     </style>
 </head>
 
@@ -2516,7 +2517,7 @@
     <main class="map-pane">
         <div id="map"></div>
 
-        <div class="map-toolbar">
+        <div class="map-toolbar{{ $isB07 ? ' b10-enabled' : '' }}">
             <div class="toolbar-left">
                 <div class="view-switch" role="group" aria-label="Modo de visualización">
                     <div class="toolbar-caption">Modo de visualización</div>
@@ -2557,6 +2558,9 @@
                         <span class="tool-label">{{ $isB07 ? 'Resaltar alertas' : 'Resaltar revisión' }}</span><span class="tool-label-short">{{ $isB07 ? 'Alertas' : 'Revisión' }}</span>
                     </button>
                   </div>
+                    @if($isB07)
+                        @include('analysis.partials.b10-theme-controls')
+                    @endif
                 </div>
             </div>
 
@@ -2570,7 +2574,7 @@
                         <strong style="font-size:13px;">Descargar mapa como PNG</strong>
                         <label>Contenido
                             <select id="png-export-mode">
-                                <option value="seg">Mosaico + segmentaciones configuradas</option>
+                                <option value="seg">Mosaico + segmentación original (sin temas B10)</option>
                                 <option value="mosaic">Solo ortomosaico</option>
                             </select>
                         </label>
@@ -2590,7 +2594,7 @@
                         </label>
                         <button type="button" id="png-export-go">Generar y descargar PNG</button>
                         <div id="png-export-status" role="status" aria-live="polite">Se respetan filtros, modelos visibles y opacidad. No cambia el análisis.</div>
-                        <p class="png-export-note">Imagen para presentación, no reemplaza al GeoTIFF georreferenciado. No incluye GPS ni puntos de campo.</p>
+                        <p class="png-export-note">Imagen para presentación, no reemplaza al GeoTIFF georreferenciado. No incluye GPS ni puntos de campo. Los temas dasométricos B10 no se exportan en esta versión.</p>
                     </section>
                 </div>
                 <div class="tool-group desktop-panel-tools">
@@ -3046,6 +3050,11 @@
     let filteredFeatures = [];
     let activeModelFilter = 'all';
     const isB07 = @json($isB07);
+    @include('analysis.partials.b10-theme-engine')
+    const b10Select = document.getElementById('b10-mode');
+    const b10Legend = document.getElementById('b10-legend');
+    let b10Mode = 'original';
+    let b10Model = B10Theme.build([],null);
     let activeReviewFilter = 'all';
     let currentSegOpacity = Number(els.segOpacity?.value || 82) / 100;
     let highlightReview = true;
@@ -3290,6 +3299,7 @@
         renderObjectList();
         vectorLayer.changed();
         updateVisibleCounters();
+        b10RenderLegend();
     }
 
     function setFilterGroupState(buttons, attribute, selected) {
@@ -3493,7 +3503,86 @@
 
     const crownStyleCache = new Map();
 
+    function b10RenderLegend() {
+        if (!b10Legend || !b10Select) return;
+        const oldDetails=b10Legend.querySelector('details');
+        const wasOpen=oldDetails?.open || false;
+        if (!b10Model.available) {
+            b10Legend.textContent=b10Model.problem || (b08Data.error?'No se pudo verificar la evaluación.':'Sin evaluación espacial persistida disponible.');
+            return;
+        }
+        if (b10Mode==='original') {
+            b10Legend.textContent=b10Model.scales.size?'Escalas por análisis · seleccione una variable.':'Sin estimaciones condicionadas; consulte elegibilidad.';
+            return;
+        }
+        const swatch=(color,label)=>`<span class="b10-swatch" style="background:${color}"></span>${label}`;
+        let visible=0, missing=0;
+        const counts={included:0,excluded:0,strict:0,missing:0};
+        for(const f of filteredFeatures) {
+            const style=B10Theme.paint(b10Model,f,b10Mode);
+            if(style.key==='missing') missing++; else visible++;
+            if(b10Mode==='eligibility') counts[style.key]++;
+        }
+        if(b10Mode==='eligibility') {
+            b10Legend.innerHTML=`<div class="b10-tag">${b10Model.scenario?'Escenario hipotético · Pinus lawsonii':'Modo estricto · sin estimaciones'}</div>`+
+                (b10Model.scenario?`<div>${swatch('#14b8a6','Incluidos '+counts.included)} · ${swatch('#f59e0b','Excluidos '+counts.excluded)}</div>`:`<div>${swatch('#94a3b8','Abstenciones '+counts.strict)}</div>`)+
+                `<div>${swatch('#9ca3af','Sin dato compatible '+counts.missing)} · visibles</div><div>No representa confianza.</div>`;
+            return;
+        }
+        const spec=B10Theme.metrics[b10Mode], scale=b10Model.scales.get(b10Mode);
+        if(!spec || !scale) {b10Legend.textContent='Sin valores disponibles.';return;}
+        // Escala fija para el conjunto compatible del análisis; filtros no la recalculan.
+        const fmt=v=>formatNumber(v,Math.max(spec.digits,scale.min===scale.max?spec.digits:6));
+        const bounds=scale.colors.map((color,i)=>{
+            const label=scale.min===scale.max?`${fmt(scale.min)} ${spec.unit}`:`${fmt(scale.breaks[i])} – ${i===scale.colors.length-1?'≤':'<'}${fmt(scale.breaks[i+1])} ${spec.unit}`;
+            return {color,label};
+        });
+        b10Legend.innerHTML=`<div class="b10-tag">Escenario hipotético · Pinus lawsonii</div><div><strong>${spec.label}</strong> · ${spec.unit} · n=${scale.n}</div>`+
+            `<div class="b10-scale" aria-label="Clases de menor a mayor">${bounds.map(b=>`<span title="${escapeHtml(b.label)}" style="background:${b.color}"></span>`).join('')}</div>`+
+            `<div class="b10-range"><span>${fmt(scale.min)}</span><span>${fmt(scale.max)}</span></div>`+
+            `<div>${visible} con valor visibles · ${swatch('#9ca3af',missing+' sin estimación compatible')}</div>`+
+            `<details class="b10-classes" ${wasOpen?'open':''}><summary>Clases y alcance</summary>${bounds.map(b=>`<div>${swatch(b.color,escapeHtml(b.label))}</div>`).join('')}<div>Intervalos iguales por análisis (o valor único); los filtros no cambian la escala. Sin incertidumbre calibrada. No es inventario confirmado.</div></details>`;
+    }
+
+    function b10Prepare(features) {
+        if (!isB07 || !b10Select) return;
+        b10Model=B10Theme.build(features,b08Data);
+        for(const option of b10Select.options) {
+            option.disabled=option.value==='original'?false:option.value==='eligibility'?!b10Model.available:!b10Model.scales.has(option.value);
+        }
+        b10Select.disabled=!b10Model.available;
+        if(b10Select.selectedOptions[0]?.disabled || !b10Model.available) b10Select.value='original';
+        b10Mode=b10Select.value;
+        crownStyleCache.clear();
+        b10RenderLegend();
+    }
+
+    b10Select?.addEventListener('change',()=>{
+        const value=b10Select.value;
+        b10Mode=value==='eligibility' && b10Model.available || b10Model.scales.has(value)?value:'original';
+        b10Select.value=b10Mode;
+        crownStyleCache.clear();
+        vectorLayer.changed();
+        b10RenderLegend();
+    });
+
     function getFeatureStyle(feature) {
+        if (!isFeatureVisible(feature)) return null;
+        if(b10Mode==='original' || !isB07) return getOriginalFeatureStyle(feature);
+        const style=B10Theme.paint(b10Model,feature,b10Mode);
+        const review=highlightReview && requiresReview(feature);
+        const key=`b10:${style.key}:${review?1:0}:${Math.round(currentSegOpacity*100)}`;
+        if(crownStyleCache.has(key)) return crownStyleCache.get(key);
+        const fill=style.color+Math.round(255*Math.min(.86,Math.max(.10,currentSegOpacity*.70))).toString(16).padStart(2,'0');
+        const stroke=style.color;
+        const styles=[new ol.style.Style({stroke:createStroke('#132c29',3.6,style.dash?[6,5]:null),fill:createFill(fill)}),
+            new ol.style.Style({stroke:createStroke(stroke,2,style.dash?[6,5]:null)})];
+        if(review) styles.push(new ol.style.Style({stroke:createStroke('#fbbf24',1.4,[2,6])}));
+        crownStyleCache.set(key,styles);
+        return styles;
+    }
+
+    function getOriginalFeatureStyle(feature) {
         if (!isFeatureVisible(feature)) {
             return null;
         }
@@ -4337,6 +4426,7 @@
             vectorSource.addFeatures(features);
 
             allFeatures = features;
+            b10Prepare(features);
 
             if (features.length !== summaryExpected.total) {
                 console.warn('Conteo visual distinto al summary:', {
@@ -4353,6 +4443,8 @@
             else updateFocusLabel();
         } catch (error) {
             console.error(error);
+            b10Prepare([]);
+            vectorLayer.changed();
             if (viewMode === 'focused') fitView('focused', false);
 
             els.mapErrorText.textContent =
@@ -5000,10 +5092,10 @@
                 }
             }
             if (mode === 'seg') {
-                // getFeatureStyle usa los estados actuales (filtros, búsqueda,
+                // getOriginalFeatureStyle conserva la segmentación original (filtros, búsqueda,
                 // modelo visible, opacidad y resalte de revisión).
                 layers.push(new ol.layer.Vector({
-                    source: vectorSource, style: getFeatureStyle,
+                    source: vectorSource, style: getOriginalFeatureStyle,
                     zIndex: 10, declutter: true,
                 }));
             }
