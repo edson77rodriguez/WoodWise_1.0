@@ -2284,6 +2284,7 @@
         }
         @include('analysis.partials.b10-theme-styles')
         @include('analysis.partials.b10-dashboard-styles')
+        @include('analysis.partials.b10-zone-styles')
     </style>
 </head>
 
@@ -3059,6 +3060,8 @@
     let b10Model = B10Theme.build([],null);
     @include('analysis.partials.b10-dashboard-engine')
     let b10DashClass = null;
+    @include('analysis.partials.b10-zone-engine')
+    let b10Zone=null,b10ZoneMembers=null,b10Drawing=false;
     let activeReviewFilter = 'all';
     let currentSegOpacity = Number(els.segOpacity?.value || 82) / 100;
     let highlightReview = true;
@@ -3257,6 +3260,7 @@
             && passesQuickFilter(feature)
             && passesAdvancedFilters(feature)
             && passesSearch(feature)
+            && (!b10ZoneMembers || b10ZoneMembers.has(feature))
         );
     }
 
@@ -3309,6 +3313,7 @@
         updateVisibleCounters();
         b10RenderLegend();
         b10RenderDashboard();
+        b10RenderZone();
     }
 
     function setFilterGroupState(buttons, attribute, selected) {
@@ -3321,6 +3326,7 @@
 
     function resetFilters() {
         b10DashClass = null;
+        b10ResetZone();
         activeModelFilter = 'all';
         activeReviewFilter = 'all';
         setFilterGroupState(els.modelFilters, 'modelFilter', 'all');
@@ -3558,6 +3564,7 @@
     function b10Prepare(features) {
         if (!isB07 || !b10Select) return;
         b10DashClass=null;
+        b10ResetZone();
         b10Model=B10Theme.build(features,b08Data);
         for(const option of b10Select.options) {
             option.disabled=option.value==='original'?false:option.value==='eligibility'?!b10Model.available:!b10Model.scales.has(option.value);
@@ -4502,7 +4509,7 @@
             els.coordY.textContent = formatNumber(event.coordinate[1], 2);
         }
 
-        if (event.dragging) {
+        if (event.dragging || b10Drawing) {
             els.tooltip.classList.remove('active');
             return;
         }
@@ -4934,6 +4941,7 @@
         qaEls.file.value='';
     });
     map.on('singleclick',(evt)=>{
+        if(b10Drawing)return;
         const hit=map.forEachFeatureAtPixel(evt.pixel,feature=>feature,{layerFilter:l=>l===qaFieldLayer,hitTolerance:11});
         if(hit)qaOpenCard(hit);
     });
@@ -5191,6 +5199,7 @@
     requestAnimationFrame(() => map.updateSize());
     initializePreviewLayer();
     initializeCogLayer();
+    @include('analysis.partials.b10-zone-ui')
     loadGeoJson();
 })();
 </script>

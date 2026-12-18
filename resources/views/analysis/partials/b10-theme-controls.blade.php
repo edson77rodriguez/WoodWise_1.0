@@ -11,5 +11,6 @@
         <option value="eligibility">Elegibilidad / exclusiones</option>
     </select>
     <div class="b10d-toolbar"><button id="b10d-open" type="button">Estadísticas ↗</button><button id="b10d-clear-map" type="button" hidden>Quitar clase ×</button></div>
+    @include('analysis.partials.b10-zone-controls')
     <div id="b10-legend" role="status" aria-live="polite" class="b10-legend">Comprobando resultados persistidos…</div>
 </div>

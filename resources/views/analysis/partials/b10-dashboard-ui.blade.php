@@ -14,7 +14,7 @@
         const fmt=(v,d=2)=>v===null?'—':formatNumber(v,d);
         const cls=b10DashClass, spec=cls?B10Dashboard.specs[cls.key]:null;
         const classText=spec?`${spec.label} ${cls.index*spec.width}–<${(cls.index+1)*spec.width} ${spec.unit}`:'';
-        status.textContent=`Vista filtrada: ${summary.candidates} de ${allFeatures.length} candidatos · ${summary.n} de ${full.n} con valores compatibles.${hasClass?' Clase activa: '+classText+'.':''}`;
+        status.textContent=`Vista filtrada: ${summary.candidates} de ${allFeatures.length} candidatos · ${summary.n} de ${full.n} con valores compatibles.${hasClass?' Clase activa: '+classText+'.':''}${b10Zone?' Zona espacial activa; totales del subconjunto.':''}`;
         clearMap.textContent=hasClass?'Quitar '+classText+' ×':'Quitar clase ×';
         $('b10d-kpis').innerHTML=[['Con valores visibles',`${summary.n} / ${summary.candidates}`],['DAP medio',fmt(summary.dap)+' cm'],['Altura media',fmt(summary.height)+' m'],['Volumen visible',fmt(summary.volume,4)+' m³'],['Biomasa fuste + ramas',fmt(summary.biomass===null?null:summary.biomass/1000,3)+' t'],['Carbono almacenado',fmt(summary.carbon===null?null:summary.carbon/1000,3)+' tC']].map(([k,v])=>`<div class="b10d-card"><span>${k}</span><strong>${v}</strong></div>`).join('');
         const key=$('b10d-metric').value, bins=B10Dashboard.bins(b10Model,allFeatures,base,key), max=Math.max(1,...bins.map(b=>b.total));
