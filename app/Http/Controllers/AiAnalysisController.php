@@ -2303,12 +2303,20 @@ public function mapJob(
         }
     }
 
+    $b08Requests = ['available'=>false,'strict'=>null,'scenario'=>null];
+    if (data_get($job->parameters, 'implementation_version') === 'V0.10.2-B07') {
+        try {
+            $b08Requests = ['available'=>true] + app(\App\Services\SigmadB08Requests::class)->states($job);
+        } catch (\Throwable) { /* B08 queue is optional; historical map remains readable. */ }
+    }
+
     return view(
 
         'analysis.map',
 
         [
             'b08' => $b08,
+            'b08Requests' => $b08Requests,
 
             'job' =>
 

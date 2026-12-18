@@ -2818,6 +2818,7 @@
         <div id="inspector-analysis" class="inspector-body" hidden>
             @if($isB07)
                 @include('analysis.partials.b08-summary', ['b08' => $b08 ?? []])
+                @include('analysis.partials.b08-requests', ['b08Requests' => $b08Requests ?? []])
             @endif
             <div class="section-block">
                 <div class="section-label">Trazabilidad del pipeline</div>
@@ -4028,12 +4029,14 @@
             biomasa_fuste_kg:['Biomasa de fuste','kg',2], biomasa_ramas_kg:['Biomasa de ramas','kg',2],
             biomasa_fuste_ramas_kg:['Biomasa de fuste y ramas','kg',2], carbono_kg:['Carbono almacenado','kg',2], co2_equivalente_kg:['CO₂ equivalente almacenado','kg',2]
         };
-        const blockers = (row.blockers ?? []).join(' · ');
-        const exclusions = (row.exclusions ?? []).join(' · ');
+        const readable = {EQUIVALENCIA_METODOLOGICA_ENTRENAMIENTO_PENDIENTE:'Equivalencia con las copas de entrenamiento pendiente', ESPECIE_NO_ELEGIBLE_O_NO_CONFIRMADA:'Especie no confirmada o no elegible', ESPECIE_NO_CONFIRMADA:'Especie no confirmada', COPA_NO_VALIDADA:'Copa sin validación individual', COPA_INDIVIDUAL_NO_VALIDADA:'Copa sin validación individual', AREA_FUERA_DOMINIO:'Área fuera del dominio predictivo', EXCLUSION_PRELIMINAR_B07:'Exclusión por control preliminar B07'};
+        const humanize = code => readable[code] || String(code).replace(/_/g,' ').toLowerCase();
+        const blockers = (row.blockers ?? []).map(humanize);
+        const exclusions = (row.exclusions ?? []).map(humanize).join(' · ');
         return `<div class="section-block">
             <div class="section-label">Forest Intelligence · B08</div>
             <div class="warning-note"><strong>Modo estricto: abstención.</strong> Especie e individualidad no confirmadas.</div>
-            <div class="property-list">${propertyRow('Área de copa verificada', formatMetric(row.area,'m²',3))}${propertyRow('Bloqueos',blockers)}</div>
+            <div class="property-list">${propertyRow('Área de copa verificada', formatMetric(row.area,'m²',3))}</div><details class="method-note"><summary>Restricciones y evidencia (${blockers.length})</summary><ul style="margin:6px 0;padding-left:17px;text-align:left;overflow-wrap:normal;">${blockers.map(v=>`<li>${escapeHtml(v)}</li>`).join('')}</ul></details>
             ${row.values ? `<div class="badges"><span class="badge badge-review">Escenario hipotético · Pinus lawsonii</span></div><div class="property-list">${Object.entries(labels).map(([key,[label,unit,precision]])=>propertyRow(label, formatMetric(row.values[key],unit,precision))).join('')}</div><div class="method-note">No es inventario confirmado. Incertidumbre no calibrada; equivalencia metodológica pendiente. CO₂ almacenado, no captura anual.</div>` : `<div class="method-note">${escapeHtml(row.scenario ? 'Excluido del escenario: '+exclusions : 'Escenario no evaluado.')}</div>`}
         </div>`;
     }

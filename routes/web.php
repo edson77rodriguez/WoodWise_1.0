@@ -231,6 +231,7 @@ Route::get('/analisis-uav/jobs/{analysisUuid}/v09u/estado',
     [V09uAnalysisController::class, 'status'])->name('analysis.v09u.status');
 
     // SIGMAD SAM2-R1 — rutas dentro de auth + role:Administrador
+    require __DIR__ . '/sigmad_b08.php';
     require __DIR__ . '/sam2.php';
     require __DIR__ . '/v08s.php';
     require __DIR__ . '/sigmad_review_ia.php';

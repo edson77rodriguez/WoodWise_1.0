@@ -83,9 +83,10 @@ final class SigmadB08Service
     }
 
     /** Call outside segmentation transactions. Successful runs are immutable, with a unique identity. */
-    public function evaluate(AnalysisJob $job, string $mode, ?string $authorization=null): array
+    public function evaluate(AnalysisJob $job, string $mode, ?string $authorization=null, string $authorizationSource='ARTISAN_EXPLICIT_OPERATOR'): array
     {
         SigmadB08Contract::need(($mode===SigmadB08Contract::SCENARIO && $authorization===SigmadB08Contract::AUTH) || ($mode===SigmadB08Contract::STRICT && $authorization===null),'autorización explícita requerida');
+        SigmadB08Contract::need(in_array($authorizationSource,['ARTISAN_EXPLICIT_OPERATOR','WEB_ADMIN_EXPLICIT','AUTO_STRICT'],true) && ($mode!==SigmadB08Contract::SCENARIO || $authorizationSource!=='AUTO_STRICT'),'origen de autorización incompatible');
         [$req,$hashes]=$this->source($job,$mode);
         if ($saved=$this->stored($job,$req,$hashes)) return $saved;
         [$url,$client]=$this->connection();
@@ -94,7 +95,7 @@ final class SigmadB08Service
         SigmadB08Contract::need($r->status()===200,'evaluación HTTP '.$r->status().'; no se guardó resultado');
         $raw=$r->body(); $data=$this->decode($raw);
         $counts=SigmadB08Contract::validate($data,$req,$hashes);
-        return DB::transaction(function () use ($job,$req,$hashes,$raw,$data,$counts,$authorization) {
+        return DB::transaction(function () use ($job,$req,$hashes,$raw,$data,$counts,$authorization,$authorizationSource) {
             $locked=AnalysisJob::query()->whereKey($job->id)->lockForUpdate()->firstOrFail();
             [$current,$currentHashes]=$this->source($locked,$req['mode']);
             SigmadB08Contract::need($current===$req && $currentHashes===$hashes,'fuente cambió durante la evaluación');
@@ -104,7 +105,7 @@ final class SigmadB08Service
                 'analysis_job_id'=>$locked->id,'execution_key'=>$data['execution_key'],'mode'=>$req['mode'],
                 'manifest_sha256'=>$req['manifest_sha256'],'model_sha256'=>SigmadB08Contract::MODEL,
                 'adapter_version'=>SigmadB08Contract::VERSION,'model_id'=>SigmadB08Contract::MODEL_ID,
-                'authorization'=>$authorization,'authorization_source'=>$authorization===null?null:'ARTISAN_EXPLICIT_OPERATOR',
+                'authorization'=>$authorization,'authorization_source'=>$authorization===null?null:$authorizationSource,
                 'response_json'=>$raw,'response_sha256'=>hash('sha256',$raw),'created_at'=>$now,
             ]);
             return ['data'=>$data,'created_at'=>(string)$now,'cached'=>false];
