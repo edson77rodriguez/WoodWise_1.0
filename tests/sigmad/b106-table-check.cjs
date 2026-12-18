@@ -1,0 +1,27 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const root=path.resolve(__dirname,'../..'),partial=k=>fs.readFileSync(path.join(root,'resources/views/analysis/partials',k+'.blade.php'),'utf8');
+const {theme,t}=vm.runInNewContext(partial('b10-theme-engine')+'\n'+partial('b106-table-engine')+'\n({theme:B10Theme,t:B106Table})');
+const fixture=JSON.parse(fs.readFileSync(path.join(__dirname,'b08-historical-fixture.json'),'utf8'));
+const data=mode=>{const res=fixture.find(x=>x.response.mode===mode).response;return {strict:mode==='ESTRICTO'?{}:null,scenario:mode==='ESCENARIO_HIPOTETICO'?{}:null,rows:Object.fromEntries(res.candidatos.map(r=>['id:'+r.operational_id,{area:r.crown_area_m2,strict:r.estado_estricto,scenario:r.estado_escenario??null,values:r.estimaciones_condicionadas??null,blockers:r.bloqueos,exclusions:r.motivos_exclusion_escenario??[]}]))};};
+const d=data('ESCENARIO_HIPOTETICO'),make=p=>({get:k=>p[k]}),props=Object.entries(d.rows).map(([id,r])=>({operational_id:id.slice(3),crown_area_m2:r.area})),all=props.map(make),m=theme.build(all,d),rows=t.catalog(all,all,m,d), inc=rows.filter(r=>r.state==='included'),exc=rows.filter(r=>r.state==='excluded');
+let n=0;function ok(label,fn){fn();n++;console.log('OK '+label);}
+ok('18 candidatos, 10 condicionados y 8 excluidos',()=>{assert.equal(rows.length,18);assert.equal(inc.length,10);assert.equal(exc.length,8);});
+ok('nueve variables sin recalcular',()=>{for(const r of inc){assert.equal(Object.keys(r.values).length,9);for(const k of Object.keys(r.values))assert.equal(r.values[k],d.rows['id:'+r.id].values[k]);}});
+ok('excluidos conservan motivos y valores nulos',()=>{for(const r of exc){assert.equal(r.values,null);assert.ok(r.reasons.length);assert.equal(t.value(r,'volumen_m3'),null);}});
+ok('estricto sin valores inventados',()=>{const s=data('ESTRICTO');const rr=t.catalog(all,all,theme.build(all,s),s);assert.ok(rr.every(r=>r.state==='strict'&&r.values===null));});
+ok('sin evaluación',()=>assert.ok(t.catalog(all,all,theme.build(all,null),null).every(r=>r.state==='unevaluated'&&r.values===null)));
+ok('error de lectura bloquea valores',()=>{const bad={...d,error:true};assert.ok(t.catalog(all,all,theme.build(all,bad),bad).every(r=>r.state==='missing'&&r.values===null));});
+ok('área incompatible bloquea valores',()=>{const ff=[...all];const i=inc[0].index;ff[i]=make({...props[i],crown_area_m2:props[i].crown_area_m2+1});const rr=t.catalog(ff,ff,theme.build(ff,d),d);assert.equal(rr[i].state,'missing');assert.equal(rr[i].values,null);});
+ok('variable adicional faltante bloquea toda fila',()=>{const dd=JSON.parse(JSON.stringify(d));delete dd.rows['id:'+inc[0].id].values.area_basal_m2;assert.equal(t.catalog(all,all,theme.build(all,dd),dd)[inc[0].index].state,'missing');});
+ok('duplicados bloquean modelo y localización',()=>{const ff=[...all,all[0]],rr=t.catalog(ff,ff,theme.build(ff,d),d);assert.ok(rr.every(r=>r.values===null));assert.equal(rr[0].locatable,false);assert.equal(rr.at(-1).locatable,false);});
+ok('filtros visibles y alcance completo',()=>{const rr=t.catalog(all,all.slice(0,3),m,d);assert.equal(t.query(rr).total,3);assert.equal(t.query(rr,{scope:'all'}).total,18);assert.equal(rr[3].locatable,false);});
+ok('búsqueda insensible a mayúsculas',()=>{const r=inc[0];assert.ok(t.query(rows,{search:r.id.toLowerCase()}).rows.some(x=>x.id===r.id));});
+ok('filtro de estado',()=>{assert.equal(t.query(rows,{state:'included'}).total,10);assert.equal(t.query(rows,{state:'excluded'}).total,8);});
+ok('orden numérico descendente con nulos al final',()=>{const rr=t.query(rows,{sort:'dap_cm',direction:'desc'}).rows;assert.ok(rr.slice(0,9).every((r,i)=>r.values.dap_cm>=rr[i+1].values.dap_cm));assert.ok(rr.slice(10).every(r=>r.values===null));});
+ok('orden ascendente con nulos al final',()=>{const rr=t.query(rows,{sort:'volumen_m3'}).rows;assert.ok(rr.slice(0,9).every((r,i)=>r.values.volumen_m3<=rr[i+1].values.volumen_m3));assert.ok(rr.slice(10).every(r=>r.values===null));});
+ok('paginación y límites',()=>{assert.equal(t.query(rows,{size:10}).rows.length,10);const r=t.query(rows,{size:10,page:99});assert.equal(r.page,2);assert.equal(r.rows.length,8);});
+ok('consulta vacía',()=>{const r=t.query(rows,{search:'no_existe___'});assert.equal(r.total,0);assert.equal(r.included,0);assert.equal(r.pages,1);});
+ok('sin mutar datos ni orden del catálogo',()=>{const old=JSON.stringify(d),ids=rows.map(r=>r.id).join();t.query(rows,{sort:'carbono_kg',direction:'desc'});assert.equal(JSON.stringify(d),old);assert.equal(rows.map(r=>r.id).join(),ids);});
+ok('integración usa selección y filtros originales',()=>{const s=partial('b106-table-ui'),blade=fs.readFileSync(path.join(root,'resources/views/analysis/map.blade.php'),'utf8');assert.ok(s.includes('selectFeature(row.feature,true)'));assert.ok(s.includes('!isFeatureVisible(row.feature)'));assert.ok(blade.includes('b106Refresh();'));assert.ok(blade.includes('b106LoadError();'));assert.ok(blade.includes('b106Loaded();'));assert.ok(!s.includes('innerHTML'));});
+console.log(`B106_TABLE_OK ${n}/${n}`);

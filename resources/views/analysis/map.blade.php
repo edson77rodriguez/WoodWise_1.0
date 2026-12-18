@@ -2287,6 +2287,7 @@
         @include('analysis.partials.b10-zone-styles')
         @include('analysis.partials.b10-workspace-styles')
         @include('analysis.partials.b10-estimates-styles')
+        @include('analysis.partials.b106-table-styles')
     </style>
 </head>
 
@@ -2551,6 +2552,7 @@
                     </button>
                     @if($isB07)
                     <button id="b103-stats" class="b103-quick" type="button" title="Abrir estadísticas" aria-label="Abrir estadísticas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 20h16M6 16v-5m6 5V4m6 12V8" stroke-linecap="round"/></svg></button>
+                    <button id="b106-open" class="b103-quick" type="button" title="Abrir tabla dasométrica" aria-label="Abrir tabla dasométrica"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M10 9v11"/></svg></button>
                     <button id="b103-cancel-draw" class="b103-quick" type="button" hidden title="Cancelar dibujo">Cancelar</button>
                     @endif
                   </div>
@@ -2852,6 +2854,7 @@
 
         <div id="inspector-analysis" class="inspector-body" hidden>
             @if($isB07)
+                @include('analysis.partials.b106-table')
                 @include('analysis.partials.b10-dashboard')
                 @include('analysis.partials.b08-summary', ['b08' => $b08 ?? []])
                 @if(empty($b08['scenario']))
@@ -3091,6 +3094,7 @@
     let b10Mode = 'original';
     let b10Model = B10Theme.build([],null);
     @include('analysis.partials.b10-dashboard-engine')
+    @include('analysis.partials.b106-table-engine')
     let b10DashClass = null;
     @include('analysis.partials.b10-zone-engine')
     let b10Zone=null,b10ZoneMembers=null,b10Drawing=false;
@@ -3346,6 +3350,7 @@
         b10RenderLegend();
         b10RenderDashboard();
         b10RenderZone();
+        b106Refresh();
     }
 
     function setFilterGroupState(buttons, attribute, selected) {
@@ -4482,6 +4487,7 @@
 
             allFeatures = features;
             b10Prepare(features);
+            b106Loaded();
 
             if (features.length !== summaryExpected.total) {
                 console.warn('Conteo visual distinto al summary:', {
@@ -4499,6 +4505,7 @@
         } catch (error) {
             console.error(error);
             b10Prepare([]);
+            b106LoadError();
             vectorLayer.changed();
             if (viewMode === 'focused') fitView('focused', false);
 
@@ -5236,6 +5243,7 @@
     loadGeoJson();
     @include('analysis.partials.b10-workspace-ui')
     @include('analysis.partials.b10-estimates-ui')
+    @include('analysis.partials.b106-table-ui')
 })();
 </script>
 

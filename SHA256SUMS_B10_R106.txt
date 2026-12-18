@@ -1,0 +1,6 @@
+feefa567d52ccf98a59b5e3e7f7f498d7d01a1152076a9be9aa9f01f03a58a4d  resources/views/analysis/map.blade.php
+c926ddbb9c0936acf159ba413269f41e0fe8c4870dcb89379486125b68018735  resources/views/analysis/partials/b106-table-engine.blade.php
+2f8f66c9b94487a970fed6713034e7637d78d4270a7cc52ea34ebfcdadc4a331  resources/views/analysis/partials/b106-table-styles.blade.php
+2f0a7dd53321e88dc8ce2f008dfbb3e15eb86499e064fcc8800d16280bceb875  resources/views/analysis/partials/b106-table-ui.blade.php
+e45bcb85f272c4dcc03e4533ca813e5537188213f1959ae612e664bf2428502a  resources/views/analysis/partials/b106-table.blade.php
+db397541d7c2bde720fa0f4e750a3cbfe3f5cfec8d0ad41acb24cfebe20b72df  tests/sigmad/b106-table-check.cjs
