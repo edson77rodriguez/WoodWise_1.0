@@ -46,9 +46,10 @@ final class SigmadB08Service
         return [$url,Http::acceptJson()->asJson()->withHeaders(['X-SIGMAD-API-Key'=>$key,'ngrok-skip-browser-warning'=>'true'])->withOptions(['allow_redirects'=>false])->connectTimeout(12)->timeout((int)config('sigmad_b08.timeout',120))];
     }
 
-    public function health(): array
+    public function health(?int $monitorTimeout = null): array
     {
         [$url,$client]=$this->connection();
+        if ($monitorTimeout !== null) $client->connectTimeout(min(3, max(1,$monitorTimeout)))->timeout(max(1,min(6,$monitorTimeout)));
         try { $r=$client->get($url.'/regression/b08/health'); }
         catch (\Throwable) { throw new RuntimeException('B08: conexión de salud no disponible'); }
         SigmadB08Contract::need($r->status()===200,'salud HTTP '.$r->status());

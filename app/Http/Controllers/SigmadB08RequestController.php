@@ -3,10 +3,20 @@ namespace App\Http\Controllers;
 use App\Models\AnalysisJob;
 use App\Services\SigmadB08Contract as Contract;
 use App\Services\SigmadB08Requests;
+use App\Services\SigmadB08Monitor;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 final class SigmadB08RequestController extends Controller
 {
+    public function status(Request $request,string $analysisUuid,SigmadB08Monitor $monitor) {
+        abort_unless($request->user() && data_get($request->user(),'persona.rol.nom_rol')==='Administrador',403);
+        abort_unless(Str::isUuid($analysisUuid),404);
+        $job=AnalysisJob::query()->where('uuid',$analysisUuid)->firstOrFail();
+        try { $data=$monitor->snapshot($job,$request->boolean('probe')); }
+        catch (\Throwable) { $data=['available'=>false,'checked_at'=>now()->toIso8601String()]; }
+        return response()->json($data)->header('Cache-Control','no-store, private');
+    }
+
     public function store(Request $request,string $analysisUuid,SigmadB08Requests $requests) {
         abort_unless($request->user() && data_get($request->user(),'persona.rol.nom_rol')==='Administrador',403);
         abort_unless(Str::isUuid($analysisUuid),404);
