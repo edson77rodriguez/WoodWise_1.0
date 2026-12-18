@@ -2286,6 +2286,7 @@
         @include('analysis.partials.b10-dashboard-styles')
         @include('analysis.partials.b10-zone-styles')
         @include('analysis.partials.b10-workspace-styles')
+        @include('analysis.partials.b10-estimates-styles')
     </style>
 </head>
 
@@ -2388,6 +2389,12 @@
             <span class="action-text">Inspector</span>
         </button>
 
+        @if($isB07)
+            <button id="b104-estimate-open" class="top-action b104-estimate-open" type="button" aria-label="Abrir estimaciones forestales" title="Abrir estimaciones forestales">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 19h16M7 15V9m5 6V5m5 10v-3" stroke-linecap="round"/><path d="M17 3v5m-2.5-2.5h5" stroke-linecap="round"/></svg>
+                <span class="action-text">Estimaciones</span>
+            </button>
+        @endif
         <a
             class="top-action json-action"
             href="{{ route('analysis.jobs.show', ['analysisUuid' => $job->uuid]) }}"
@@ -2821,10 +2828,18 @@
             </p>
         </div>
 
-        <div class="inspector-tabs">
+        <div class="inspector-tabs{{ $isB07 ? ' b104-three-tabs' : '' }}">
             <button class="inspector-tab active" type="button" data-inspector-tab="object">Objeto</button>
             <button class="inspector-tab" type="button" data-inspector-tab="analysis">Análisis</button>
+            @if($isB07)
+                <button class="inspector-tab" type="button" data-inspector-tab="estimates">Estimaciones</button>
+            @endif
         </div>
+        @if($isB07)
+            <div id="inspector-estimates" class="inspector-body" hidden data-open-on-load="{{ session('b08_notice') || $errors->has('mode') || $errors->has('consent') ? '1' : '0' }}">
+                @include('analysis.partials.b08-requests', ['b08Requests' => $b08Requests ?? []])
+            </div>
+        @endif
 
         <div id="inspector-object" class="inspector-body">
             <div class="inspector-empty empty-science">
@@ -2839,7 +2854,9 @@
             @if($isB07)
                 @include('analysis.partials.b10-dashboard')
                 @include('analysis.partials.b08-summary', ['b08' => $b08 ?? []])
-                @include('analysis.partials.b08-requests', ['b08Requests' => $b08Requests ?? []])
+                @if(empty($b08['scenario']))
+                    <button type="button" class="b104-secondary b104-analysis-link" data-b104-open>Gestionar estimaciones de este mapa</button>
+                @endif
             @endif
             <div class="section-block">
                 <div class="section-label">Trazabilidad del pipeline</div>
@@ -3061,6 +3078,7 @@
         inspectorTabs: Array.from(document.querySelectorAll('.inspector-tab')),
         inspectorObject: document.getElementById('inspector-object'),
         inspectorAnalysis: document.getElementById('inspector-analysis'),
+        inspectorEstimates: document.getElementById('inspector-estimates'),
     };
 
     let allFeatures = [];
@@ -4134,6 +4152,7 @@
 
         els.inspectorObject.hidden = tabName !== 'object';
         els.inspectorAnalysis.hidden = tabName !== 'analysis';
+        if (els.inspectorEstimates) els.inspectorEstimates.hidden = tabName !== 'estimates';
     }
 
     function b08SelectedRow(feature) {
@@ -5216,6 +5235,7 @@
     @include('analysis.partials.b10-zone-ui')
     loadGeoJson();
     @include('analysis.partials.b10-workspace-ui')
+    @include('analysis.partials.b10-estimates-ui')
 })();
 </script>
 

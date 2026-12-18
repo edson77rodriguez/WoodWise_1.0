@@ -1,0 +1,5 @@
+e082ff321b3eb3e79810be91291db3ffce9ccb18048b25ceccd21e93f26e6f87  resources/views/analysis/map.blade.php
+482cc8864cdb8658576b3c27f6c526c96e224dd3a4c029a99e74f59f968c47a4  resources/views/analysis/partials/b08-requests.blade.php
+36a11c4b8a2cbe87d1183291115c5be6a7b5a2de276f7661219cc3f1d06fe08c  resources/views/analysis/partials/b10-estimates-styles.blade.php
+3c1ee97a38e359a5054d9c8ddeffb234cea06839efa8f992bab61f93ede4761f  resources/views/analysis/partials/b10-estimates-ui.blade.php
+a51dc73d7d7fc2fa34ed67107b4bde88e9bace788b288ff0fccee691e76be901  tests/sigmad/b10-estimates-check.cjs

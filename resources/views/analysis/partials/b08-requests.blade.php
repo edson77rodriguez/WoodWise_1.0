@@ -1,35 +1,76 @@
-<section class="section-block" aria-label="Solicitudes dasométricas">
-    <div class="section-label">Procesamiento dasométrico</div>
-    @if(session('b08_notice'))<div class="method-note" role="status">{{ session('b08_notice') }}</div>@endif
-    @if(empty($b08Requests['available']))
-        <div class="method-note">Cola de evaluación no disponible. Los resultados existentes se conservan.</div>
-    @else
-        @php($stateLabels = ['pending'=>'En espera','running'=>'Procesando','completed'=>'Completada','failed'=>'No completada; puede reintentar'])
-        @foreach(['strict'=>['ESTRICTO','Evaluación estricta'],'scenario'=>['ESCENARIO_HIPOTETICO','Escenario exploratorio']] as $kind => [$mode,$label])
-            @php($state = data_get($b08Requests, $kind.'.status'))
-            <div style="border:1px solid #e1ebe4;border-radius:12px;padding:12px;margin:8px 0;background:#f8fbf9;">
-                <strong style="display:block;font-size:12px;color:#133d30;">{{ $label }}</strong>
-                @if(!empty($b08[$kind]))
-                    <div class="method-note">Resultado guardado · disponible</div>
+<section class="b104-panel" aria-label="Procesamiento dasométrico">
+    <header class="b104-head">
+        <span>SIGMAD · Forest Regression V1</span>
+        <h3>Estimaciones forestales</h3>
+        <p>Calcula DAP, altura, volumen, biomasa de fuste y ramas y carbono sobre las copas elegibles de este análisis, sin volver a segmentar.</p>
+    </header>
+    @if(session('b08_notice'))
+        <div class="b104-notice" role="status">{{ session('b08_notice') }}</div>
+    @endif
+    @error('mode')<div class="warning-note" role="alert">{{ $message }}</div>@enderror
+    @error('consent')<div class="warning-note" role="alert">{{ $message }}</div>@enderror
+    @if(!empty($b08['error']))
+        <div class="warning-note">No se pudo verificar la lectura de resultados. No se enviarán nuevas solicitudes desde este panel hasta resolver la incidencia.</div>
+    @elseif(empty($b08Requests['available']))
+        <div class="warning-note">Evaluación no disponible. Se requiere un análisis B07 compatible, completado, con artefactos registrados y una cola B08 accesible. El mapa y sus resultados históricos se conservan.</div>
+    @endif
+    @php($b104CanRequest = !empty($b08Requests['available']) && empty($b08['error']))
+    @php($b104Modes = ['scenario'=>['ESCENARIO_HIPOTETICO','Escenario exploratorio'],'strict'=>['ESTRICTO','Evaluación estricta']])
+    @foreach($b104Modes as $kind => [$mode,$label])
+        @php($state = data_get($b08Requests, $kind.'.status'))
+        @php($saved = empty($b08['error']) && !empty($b08[$kind]))
+        <article class="b104-card{{ $kind==='scenario' ? ' b104-scenario' : '' }}">
+            <div class="b104-card-top">
+                <strong>{{ $label }}</strong>
+                @if($saved)
+                    <span class="b104-badge is-ready">Guardado</span>
+                @elseif(!$b104CanRequest)
+                    <span class="b104-badge">No disponible</span>
+                @elseif($state==='pending' || $state==='running')
+                    <span class="b104-badge is-wait">{{ $state==='pending'?'En espera':'Procesando' }}</span>
+                @elseif($state==='failed')
+                    <span class="b104-badge is-failed">No completada</span>
+                @elseif($state==='completed')
+                    <span class="b104-badge is-failed">Verificar resultado</span>
                 @else
-                    <div class="method-note">{{ $stateLabels[$state] ?? 'Sin solicitud' }}</div>
-                    @if(!in_array($state,['pending','running'],true))
-                        <form method="POST" action="{{ route('analysis.b08.request',['analysisUuid'=>$job->uuid]) }}">
-                            @csrf
-                            <input type="hidden" name="mode" value="{{ $mode }}">
-                            @if($kind==='scenario')
-                                <label style="display:flex;gap:8px;align-items:flex-start;font-size:11px;line-height:1.5;margin:10px 0;color:#6b4b18;">
-                                    <input type="checkbox" name="consent" value="1" required style="margin-top:3px;">
-                                    <span>Autorizo el escenario hipotético de <em>Pinus lawsonii</em> sin validación de campo. Las copas y especies son supuestos; no es inventario ni censo.</span>
-                                </label>
-                            @endif
-                            <button type="submit" style="border:0;border-radius:8px;background:#0d7755;color:#fff;font-weight:700;padding:10px;width:100%;cursor:pointer;">{{ $state==='failed'?'Reintentar':'Solicitar evaluación' }}</button>
-                        </form>
-                    @endif
+                    <span class="b104-badge">Sin solicitud</span>
                 @endif
             </div>
-        @endforeach
-        <div class="method-note">Las solicitudes se ejecutan fuera de la petición web. Actualice la página para ver el resultado. El escenario nunca se activa sin consentimiento por análisis.</div>
-        <button type="button" onclick="window.location.reload()" style="border:1px solid #bed5c8;border-radius:8px;background:white;color:#124d38;font-weight:700;padding:8px;width:100%;cursor:pointer;">Actualizar estado</button>
-    @endif
+            @if($kind==='scenario')
+                <p>Calcula valores condicionados a la hipótesis de <em>Pinus lawsonii</em> en las copas que superen los filtros preliminares y el dominio del modelo. No es inventario confirmado.</p>
+            @else
+                <p>Respeta las restricciones originales de especie e individualidad confirmadas. La API actual no admite evidencia individual de campo; puede abstenerse en todas las copas.</p>
+            @endif
+            @if($saved)
+                @if($kind==='scenario')
+                    <p class="b104-result">{{ data_get($b08,'scenario.scenario.n_condicionados',0) }} candidatos con estimación condicionada.</p>
+                @else
+                    <p class="b104-result">{{ data_get($b08,'strict.control.n_estimados',0) }} estimaciones · {{ data_get($b08,'strict.control.n_abstenciones',0) }} abstenciones.</p>
+                @endif
+                <button type="button" class="b104-secondary" data-b104-analysis>Ver resultados y estadísticas</button>
+            @elseif($b104CanRequest)
+                @if(in_array($state,['pending','running'],true))
+                    <p class="b104-status-copy">La solicitud ya está registrada. No es necesario enviarla de nuevo. Actualiza el estado para consultar los avances.</p>
+                @elseif($state==='completed')
+                    <div class="warning-note">La cola reporta finalización, pero no existe un resultado verificable en el mapa. Consulta al administrador antes de intentar otra evaluación.</div>
+                @else
+                    <form method="POST" action="{{ route('analysis.b08.request',['analysisUuid'=>$job->uuid]) }}" class="b104-form">
+                        @csrf
+                        <input type="hidden" name="mode" value="{{ $mode }}">
+                        @if($kind==='scenario')
+                            <label class="b104-consent">
+                                <input type="checkbox" name="consent" value="1" required>
+                                <span>Autorizo el escenario hipotético de <em>Pinus lawsonii</em> sin validación de campo. La especie y la correspondencia copa-individuo son supuestos; no es inventario ni censo.</span>
+                            </label>
+                        @endif
+                        <button type="submit" class="b104-primary">{{ $state==='failed' ? 'Reintentar evaluación' : ($kind==='scenario'?'Generar estimaciones exploratorias':'Ejecutar evaluación estricta') }}</button>
+                    </form>
+                @endif
+            @endif
+        </article>
+    @endforeach
+    <div class="b104-footer">
+        <button id="b104-refresh" type="button" class="b104-secondary">Actualizar estado</button>
+        <p>El trabajador B08 procesa las solicitudes fuera del navegador cuando está activo y Colab está disponible. No modifica la segmentación ni los resultados históricos. Incertidumbre individual no calibrada.</p>
+    </div>
 </section>
