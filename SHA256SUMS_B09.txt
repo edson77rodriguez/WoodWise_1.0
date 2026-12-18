@@ -1,0 +1,3 @@
+4a67d80171ade2499225385bd9bbd6b9e8f2284622c07851390d49b130b6ef74  app/Services/SigmadB09Inventory.php
+dbf35fe600d9b31874a4e019102d0a7d2375e3c9ab788987db940fd463119004  resources/views/analysis/partials/b08-summary.blade.php
+9bc66f9a5bd41c938af4cd371c9431ccbb2c979c0a0626466249ea277be93184  tests/sigmad/b09-inventory-check.php
