@@ -2283,6 +2283,7 @@
                 overflow-y: auto; width: min(310px, calc(100vw - 18px)); }
         }
         @include('analysis.partials.b10-theme-styles')
+        @include('analysis.partials.b10-dashboard-styles')
     </style>
 </head>
 
@@ -2821,6 +2822,7 @@
 
         <div id="inspector-analysis" class="inspector-body" hidden>
             @if($isB07)
+                @include('analysis.partials.b10-dashboard')
                 @include('analysis.partials.b08-summary', ['b08' => $b08 ?? []])
                 @include('analysis.partials.b08-requests', ['b08Requests' => $b08Requests ?? []])
             @endif
@@ -3055,6 +3057,8 @@
     const b10Legend = document.getElementById('b10-legend');
     let b10Mode = 'original';
     let b10Model = B10Theme.build([],null);
+    @include('analysis.partials.b10-dashboard-engine')
+    let b10DashClass = null;
     let activeReviewFilter = 'all';
     let currentSegOpacity = Number(els.segOpacity?.value || 82) / 100;
     let highlightReview = true;
@@ -3247,13 +3251,17 @@
         return true;
     }
 
-    function isFeatureVisible(feature) {
+    function b10BaseVisible(feature) {
         return (
             passesLayerVisibility(feature)
             && passesQuickFilter(feature)
             && passesAdvancedFilters(feature)
             && passesSearch(feature)
         );
+    }
+
+    function isFeatureVisible(feature) {
+        return b10BaseVisible(feature) && B10Dashboard.matches(b10Model,feature,b10DashClass);
     }
 
     function populateSelect(select, values, placeholder) {
@@ -3300,6 +3308,7 @@
         vectorLayer.changed();
         updateVisibleCounters();
         b10RenderLegend();
+        b10RenderDashboard();
     }
 
     function setFilterGroupState(buttons, attribute, selected) {
@@ -3311,6 +3320,7 @@
     }
 
     function resetFilters() {
+        b10DashClass = null;
         activeModelFilter = 'all';
         activeReviewFilter = 'all';
         setFilterGroupState(els.modelFilters, 'modelFilter', 'all');
@@ -3532,7 +3542,8 @@
         const spec=B10Theme.metrics[b10Mode], scale=b10Model.scales.get(b10Mode);
         if(!spec || !scale) {b10Legend.textContent='Sin valores disponibles.';return;}
         // Escala fija para el conjunto compatible del análisis; filtros no la recalculan.
-        const fmt=v=>formatNumber(v,Math.max(spec.digits,scale.min===scale.max?spec.digits:6));
+        const digits=B10Dashboard.legendDigits(scale,spec.digits);
+        const fmt=v=>formatNumber(v,digits);
         const bounds=scale.colors.map((color,i)=>{
             const label=scale.min===scale.max?`${fmt(scale.min)} ${spec.unit}`:`${fmt(scale.breaks[i])} – ${i===scale.colors.length-1?'≤':'<'}${fmt(scale.breaks[i+1])} ${spec.unit}`;
             return {color,label};
@@ -3541,11 +3552,12 @@
             `<div class="b10-scale" aria-label="Clases de menor a mayor">${bounds.map(b=>`<span title="${escapeHtml(b.label)}" style="background:${b.color}"></span>`).join('')}</div>`+
             `<div class="b10-range"><span>${fmt(scale.min)}</span><span>${fmt(scale.max)}</span></div>`+
             `<div>${visible} con valor visibles · ${swatch('#9ca3af',missing+' sin estimación compatible')}</div>`+
-            `<details class="b10-classes" ${wasOpen?'open':''}><summary>Clases y alcance</summary>${bounds.map(b=>`<div>${swatch(b.color,escapeHtml(b.label))}</div>`).join('')}<div>Intervalos iguales por análisis (o valor único); los filtros no cambian la escala. Sin incertidumbre calibrada. No es inventario confirmado.</div></details>`;
+            `<details class="b10-classes" ${wasOpen?'open':''}><summary>Clases y alcance</summary>${bounds.map(b=>`<div>${swatch(b.color,escapeHtml(b.label))}</div>`).join('')}<div>Intervalos iguales por análisis (o valor único); etiquetas redondeadas, límites internos sin redondear. Los filtros no cambian la escala. Sin incertidumbre calibrada. No es inventario confirmado.</div></details>`;
     }
 
     function b10Prepare(features) {
         if (!isB07 || !b10Select) return;
+        b10DashClass=null;
         b10Model=B10Theme.build(features,b08Data);
         for(const option of b10Select.options) {
             option.disabled=option.value==='original'?false:option.value==='eligibility'?!b10Model.available:!b10Model.scales.has(option.value);
@@ -3555,6 +3567,7 @@
         b10Mode=b10Select.value;
         crownStyleCache.clear();
         b10RenderLegend();
+        b10RenderDashboard();
     }
 
     b10Select?.addEventListener('change',()=>{
@@ -3565,6 +3578,8 @@
         vectorLayer.changed();
         b10RenderLegend();
     });
+
+    @include('analysis.partials.b10-dashboard-ui')
 
     function getFeatureStyle(feature) {
         if (!isFeatureVisible(feature)) return null;

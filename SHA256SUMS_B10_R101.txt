@@ -1,0 +1,7 @@
+cc4d24b80888095793cfe3a60019c221c12746059c1a85d36a2239299fafb2ed  resources/views/analysis/map.blade.php
+00802a170885a5938fdb89c5f3c69c3387e4beb794bbe3416d7ef97d80034b33  resources/views/analysis/partials/b10-dashboard-engine.blade.php
+c1d6249efdb84c6f0bed1c75b73e9f35167a18050b85ac82eb9370af49a6417d  resources/views/analysis/partials/b10-dashboard-styles.blade.php
+83c4e4771bbf87f261491d641c654e5c401fb1569460abd4dadb5196b5c49c1d  resources/views/analysis/partials/b10-dashboard-ui.blade.php
+a6d89f0c6c6fbde36415a9bb8a33bb8405a1508679c6c0836782a5cd5d5191ac  resources/views/analysis/partials/b10-dashboard.blade.php
+3768ad35cb8eeedbd690c9643cc6586cbc2e9d7a2b67600b367dfaee5621bc02  resources/views/analysis/partials/b10-theme-controls.blade.php
+f2bbabb096d89e81a3520bcab645ed0dbd1f9a3d2f3369c8e0ca7a6b0f03a1b9  tests/sigmad/b10-dashboard-check.cjs
