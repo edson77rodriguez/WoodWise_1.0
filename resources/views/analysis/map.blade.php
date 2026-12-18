@@ -2816,6 +2816,9 @@
         </div>
 
         <div id="inspector-analysis" class="inspector-body" hidden>
+            @if($isB07)
+                @include('analysis.partials.b08-summary', ['b08' => $b08 ?? []])
+            @endif
             <div class="section-block">
                 <div class="section-label">Trazabilidad del pipeline</div>
 
@@ -2928,6 +2931,8 @@
 (() => {
     'use strict';
 
+    // Only validated persisted attributes; no external API key or request in the browser.
+    const b08Data = {{ \Illuminate\Support\Js::from($b08 ?? []) }};
     const mapBounds = @json($mapBounds);
     // OPCIONAL: extensión [minX, minY, maxX, maxY] de la huella válida,
     // expresada en el mismo CRS del ortomosaico. NO pasar una huella inventada.
@@ -4005,6 +4010,34 @@
         els.inspectorAnalysis.hidden = tabName !== 'analysis';
     }
 
+    function b08SelectedRow(feature) {
+        return b08Data.rows?.['id:' + String(feature.get('operational_id') ?? '')] ?? null;
+    }
+    function b08Section(feature) {
+        if (!isB07) return '';
+        const row = b08SelectedRow(feature);
+        const note = b08Data.error ? 'Lectura no disponible; no se muestran valores sin verificar.' : 'Sin evaluación persistida para este objeto.';
+        if (!row) return `<div class="section-block"><div class="section-label">Forest Intelligence · B08</div><div class="method-note">${escapeHtml(note)}</div></div>`;
+        // Refuse to display values over a geometry with an unexpected area.
+        const featureArea = Number(feature.get('crown_area_m2'));
+        if (!Number.isFinite(featureArea) || Math.abs(featureArea-row.area)>Math.max(1e-6, row.area*1e-8)) {
+            return `<div class="section-block"><div class="section-label">Forest Intelligence · B08</div><div class="warning-note">Área del objeto incompatible con el resultado persistido.</div></div>`;
+        }
+        const labels = {
+            dap_cm:['DAP','cm',2], altura_m:['Altura','m',2], area_basal_m2:['Área basal','m²',5], volumen_m3:['Volumen','m³',4],
+            biomasa_fuste_kg:['Biomasa de fuste','kg',2], biomasa_ramas_kg:['Biomasa de ramas','kg',2],
+            biomasa_fuste_ramas_kg:['Biomasa de fuste y ramas','kg',2], carbono_kg:['Carbono almacenado','kg',2], co2_equivalente_kg:['CO₂ equivalente almacenado','kg',2]
+        };
+        const blockers = (row.blockers ?? []).join(' · ');
+        const exclusions = (row.exclusions ?? []).join(' · ');
+        return `<div class="section-block">
+            <div class="section-label">Forest Intelligence · B08</div>
+            <div class="warning-note"><strong>Modo estricto: abstención.</strong> Especie e individualidad no confirmadas.</div>
+            <div class="property-list">${propertyRow('Área de copa verificada', formatMetric(row.area,'m²',3))}${propertyRow('Bloqueos',blockers)}</div>
+            ${row.values ? `<div class="badges"><span class="badge badge-review">Escenario hipotético · Pinus lawsonii</span></div><div class="property-list">${Object.entries(labels).map(([key,[label,unit,precision]])=>propertyRow(label, formatMetric(row.values[key],unit,precision))).join('')}</div><div class="method-note">No es inventario confirmado. Incertidumbre no calibrada; equivalencia metodológica pendiente. CO₂ almacenado, no captura anual.</div>` : `<div class="method-note">${escapeHtml(row.scenario ? 'Excluido del escenario: '+exclusions : 'Escenario no evaluado.')}</div>`}
+        </div>`;
+    }
+
     function renderSelected(feature) {
         if (!feature) {
             els.inspectorObject.innerHTML = `
@@ -4090,7 +4123,7 @@
                     ${propertyRow('Estado de evidencia', evidence)}
                     ${isB07 ? propertyRow('Alertas automáticas', readableValue(feature.get('b05_alerts'))) : ''}
                     ${isB07 ? propertyRow('Geometría seleccionada', readableValue(feature.get('geometry_model'))) : ''}
-                    ${isB07 ? propertyRow('Regresión', 'No integrada · sin estimación') : ''}
+                    ${isB07 ? propertyRow('Regresión', b08SelectedRow(feature)?.values ? 'Escenario condicionado' : (b08SelectedRow(feature) ? 'Abstención estricta' : 'Sin evaluación persistida')) : ''}
                     ${propertyRow('IoU intermodelo máximo', formatNumber(feature.get('max_intermodel_iou'), 4))}
                     ${propertyRow('Overlap mínimo máximo', formatNumber(feature.get('max_overlap_min'), 4))}
                     ${propertyRow('Distancia mínima centroides', formatMetric(feature.get('min_centroid_distance_m'), 'm', 3))}
@@ -4126,11 +4159,13 @@
                 </div>
             </div>
 
+            ${b08Section(feature)}
+
             ${conflictAlert}
 
             <div class="section-block">
                 <div class="info-note">
-                    ${isB07 ? 'Copa candidata automática; no requiere edición. Las estimaciones dasométricas no están disponibles todavía.' : 'Esta ficha describe un objeto operativo de copa. La correspondencia con un árbol individual requiere la fase posterior de contraste con verdad de campo.'}
+                    ${isB07 ? 'Copa candidata automática; no equivale a un árbol validado. Consulte el bloque B08 para conocer su elegibilidad y resultados condicionados.' : 'Esta ficha describe un objeto operativo de copa. La correspondencia con un árbol individual requiere la fase posterior de contraste con verdad de campo.'}
                     <div id="gps-distance-inspector" style="margin-top:7px;">La distancia GPS es solo orientativa.</div>
                 </div>
             </div>

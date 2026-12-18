@@ -2292,11 +2292,23 @@ public function mapJob(
         );
     }
 
+    // B08 is read-only here; a regression failure must not block the historical GIS.
+    $b08 = ['strict'=>null,'scenario'=>null,'rows'=>[],'error'=>false];
+    if (data_get($job->parameters, 'implementation_version') === 'V0.10.2-B07') {
+        try {
+            $b08 = app(\App\Services\SigmadB08Service::class)->mapData($job);
+        } catch (\Throwable $e) {
+            $b08['error'] = true;
+            Log::warning('SIGMAD B08: lectura de resultados no disponible', ['analysis_uuid'=>$job->uuid]);
+        }
+    }
+
     return view(
 
         'analysis.map',
 
         [
+            'b08' => $b08,
 
             'job' =>
 
